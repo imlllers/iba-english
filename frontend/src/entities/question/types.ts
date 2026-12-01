@@ -105,12 +105,15 @@ export type InlineOptions = {
   tailLengths?: Record<string, number>;
 };
 export type TransformOptions = { source?: string; keyword?: string };
+export type OptionLabelStyle = "roman" | "upper" | "lower" | "arabic" | "none";
+
 export type MatchingOptions = {
   leftTitle?: string;
   rightTitle?: string;
   left?: MediaItem[];
   right?: Item[];
   allowReuse?: boolean;
+  optionLabelStyle?: OptionLabelStyle;
 };
 export type OrderingOptions = {
   items?: Item[];

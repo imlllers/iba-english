@@ -1,4 +1,5 @@
-import type { BlankKind, Doc, DocNode, Item, PublicQuestion, Question, SegmentUnit, TextRule } from "@/entities/question/types";
+import type { BlankKind, Doc, DocNode, Item, OrderingOptions, PublicQuestion, Question, SegmentUnit, TextRule } from "@/entities/question/types";
+import { derangeById } from "./engines/ordering/orderingMode";
 
 export function blankIds(doc: Doc | undefined) {
   const ids: string[] = [];
@@ -10,6 +11,10 @@ export function blankIds(doc: Doc | undefined) {
   };
   doc?.content?.forEach(walk);
   return ids;
+}
+
+export function blankIdsInBlock(node: DocNode): string[] {
+  return blankIds({ type: "doc", content: [node] });
 }
 
 export function blankKinds(doc: Doc | undefined) {
@@ -135,9 +140,21 @@ export function short(text: string, length = 48) {
 
 export function publicView(question: Question): PublicQuestion {
   const { answerKey, ...rest } = question;
+  let options = rest.options;
+  if (question.type === "ORDER_SENTENCES" && Array.isArray(answerKey?.order)) {
+    const ordering = { ...(options as OrderingOptions) };
+    const items = ordering.items ?? [];
+    const distractors = ordering.distractors ?? [];
+    const keyOrder = (answerKey.order as unknown[]).map((id) => String(id));
+    ordering.items = derangeById(items, question.id, [keyOrder]);
+    ordering.distractors = distractors.length
+      ? derangeById(distractors, `${question.id}-d`)
+      : distractors;
+    options = ordering;
+  }
   const tails = blankKinds(question.promptContent).filter((blank) => blank.kind === "tail");
-  if (tails.length === 0 || !rest.options || typeof rest.options !== "object") {
-    return rest;
+  if (tails.length === 0 || !options || typeof options !== "object") {
+    return { ...rest, options };
   }
   const keys = (answerKey?.blanks ?? {}) as Record<string, TextRule | string>;
   const tailLengths: Record<string, number> = {};
@@ -146,5 +163,5 @@ export function publicView(question: Question): PublicQuestion {
     const first = typeof rule === "object" ? rule.accepted?.map((value) => value.trim()).find(Boolean) : undefined;
     if (first) tailLengths[id] = [...first].length;
   }
-  return { ...rest, options: { ...(rest.options as object), tailLengths } };
+  return { ...rest, options: { ...(options as object), tailLengths } };
 }

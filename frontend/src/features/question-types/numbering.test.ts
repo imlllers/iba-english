@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatQuestionNumber,
   formatQuestionRange,
   formatQuestionsHeading,
+  navQuestionLabel,
   toeflQuestionBlockHeading,
   numberQuestionsByScope,
   numberQuestionsInTest,
@@ -110,6 +112,13 @@ describe("MULTI_SELECT IELTS slots", () => {
     expect(formatQuestionsHeading(11, 16)).toBe("Questions 11-16");
   });
 
+  it("hides labels when format is none", () => {
+    expect(formatQuestionRange(3, 2, "none")).toBe("");
+    expect(formatQuestionNumber(5, "none")).toBe("");
+    expect(navQuestionLabel(5, 1, "none")).toBe("5");
+    expect(navQuestionLabel(19, 2, "none")).toBe("19-20");
+  });
+
   it("toeflQuestionBlockHeading uses singular Question", () => {
     expect(toeflQuestionBlockHeading(1, 1)).toBe("Question 1");
     expect(toeflQuestionBlockHeading(19, 2)).toBe("Question 19-20");
@@ -137,6 +146,24 @@ describe("MULTI_SELECT IELTS slots", () => {
         26,
       ),
     ).toBe("Questions 26-27");
+    expect(
+      ownQuestionsHeading(
+        {
+          id: "sg1",
+          type: "SENTENCE_GAPS",
+          promptContent: {
+            type: "doc",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "Context" }] },
+              { type: "paragraph", content: [{ type: "blank", attrs: { id: "a" } }] },
+              { type: "paragraph", content: [{ type: "text", text: "More" }] },
+              { type: "paragraph", content: [{ type: "blank", attrs: { id: "b" } }] },
+            ],
+          },
+        },
+        21,
+      ),
+    ).toBe("Questions 21-22");
     expect(
       ownQuestionsHeading({ id: "m1", type: "MULTIPLE_SELECT", settings: { selectCount: 2 } }, 9, "IELTS"),
     ).toBe("Questions 9-10");

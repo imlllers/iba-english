@@ -23,6 +23,26 @@ describe("layoutGapAdjacentInlines", () => {
     expect(layout.textAt[0]).toBe("Cost $ ");
   });
 
+  it("uses $ before blank when text is $ 2", () => {
+    const children: DocNode[] = [
+      { type: "text", text: "$ 2 " },
+      { type: "blank", attrs: { id: "b1" } },
+    ];
+    const layout = layoutGapAdjacentInlines(children);
+    expect(layout.blankAffix[1]).toEqual({ before: "$", after: "" });
+    expect(layout.textAt[0]).toBe("");
+  });
+
+  it("keeps question label then $ before blank for 2 $", () => {
+    const children: DocNode[] = [
+      { type: "text", text: "2 $ " },
+      { type: "blank", attrs: { id: "b1" } },
+    ];
+    const layout = layoutGapAdjacentInlines(children);
+    expect(layout.blankAffix[1]).toEqual({ before: "$", after: "" });
+    expect(layout.textAt[0]).toBe("");
+  });
+
   it("keeps a suffix after the blank on the same group", () => {
     const children: DocNode[] = [
       { type: "blank", attrs: { id: "b1" } },

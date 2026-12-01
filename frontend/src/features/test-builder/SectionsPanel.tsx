@@ -87,6 +87,11 @@ function slotLabel(start: number, count: number) {
   return formatQuestionRange(start, count, "1");
 }
 
+function toggleCollapsed(event: { preventDefault: () => void }, setOpen: (value: boolean | ((open: boolean) => boolean)) => void) {
+  event.preventDefault();
+  setOpen((open) => !open);
+}
+
 function firstQuestionInOutline<T extends Question>(
   section: Section,
   partId: string | null,
@@ -286,6 +291,7 @@ function PartNode({
           }
           styles={{ ...sidebarNavLinkProps.styles, label: { fontWeight: 600 } }}
           onClick={() => onSelectPart(section.id, part.id)}
+          onDoubleClick={(event) => toggleCollapsed(event, setOpen)}
         />
       </div>
       {open ? (
@@ -375,6 +381,7 @@ function BlockNode({
         }
         styles={{ ...sidebarNavLinkProps.styles, label: { fontWeight: 600 } }}
         onClick={() => onSelectBlock(section.id, partId, block.id)}
+        onDoubleClick={(event) => toggleCollapsed(event, setOpen)}
       />
       {open ? (
         <Stack gap={0} pl="md">
@@ -400,6 +407,85 @@ function BlockNode({
               />
             ))
           )}
+        </Stack>
+      ) : null}
+    </div>
+  );
+}
+
+function SectionNode({
+  section,
+  examType,
+  current,
+  activeSection,
+  partId,
+  blockId,
+  questionId,
+  dropPartId,
+  onSelectSection,
+  onSelectPart,
+  onDragOverPart,
+  onDropOnPart,
+  renderOutlineScope,
+  parts,
+}: {
+  section: Section;
+  examType: ExamTest["settings"]["examType"];
+  current: boolean;
+  activeSection: boolean;
+  partId: string | undefined;
+  blockId: string | undefined;
+  questionId: string | undefined;
+  dropPartId: string | null;
+  onSelectSection: (sectionId: string) => void;
+  onSelectPart: (sectionId: string, partId: string) => void;
+  onDragOverPart: (section: Section, partId: string, event: DragEvent) => void;
+  onDropOnPart: (section: Section, partId: string, event: DragEvent) => void;
+  renderOutlineScope: (section: Section, partId: string | null, current: boolean) => ReactNode;
+  parts: SectionPart[];
+}) {
+  const [open, setOpen] = useState(true);
+
+  useEffect(() => {
+    if (current) {
+      setOpen(true);
+    }
+  }, [current]);
+
+  return (
+    <div>
+      <NavLink
+        {...sidebarNavLinkProps}
+        active={activeSection}
+        label={section.title}
+        description={`${section.timeLimitMinutes ? `${section.timeLimitMinutes} мин · ` : ""}${totalSlots(section.questions, examType)} вопр.`}
+        leftSection={<Icon name="folder" size={16} />}
+        styles={{ ...sidebarNavLinkProps.styles, label: { fontWeight: 600 } }}
+        aria-expanded={open}
+        onClick={() => onSelectSection(section.id)}
+        onDoubleClick={(event) => toggleCollapsed(event, setOpen)}
+      />
+      {open ? (
+        <Stack gap={0} pl="sm">
+          {parts.length === 0 && renderOutlineScope(section, null, current)}
+          {parts.map((part) => (
+            <PartNode
+              key={part.id}
+              section={section}
+              part={part}
+              activePart={current && partId === part.id && !blockId && !questionId}
+              current={current}
+              partId={partId}
+              blockId={blockId}
+              questionId={questionId}
+              dropTarget={dropPartId === part.id}
+              onSelectPart={onSelectPart}
+              onDragOverPart={onDragOverPart}
+              onDropOnPart={onDropOnPart}
+            >
+              {renderOutlineScope(section, part.id, current)}
+            </PartNode>
+          ))}
         </Stack>
       ) : null}
     </div>
@@ -740,38 +826,23 @@ export function SectionsPanel({
             const parts = sectionParts(section);
             const activeSection = current && !partId && !blockId && !questionId;
             return (
-              <div key={section.id}>
-                <NavLink
-                  {...sidebarNavLinkProps}
-                  active={activeSection}
-                  label={section.title}
-                  description={`${section.timeLimitMinutes ? `${section.timeLimitMinutes} мин · ` : ""}${totalSlots(section.questions, examType)} вопр.`}
-                  leftSection={<Icon name="folder" size={16} />}
-                  styles={{ ...sidebarNavLinkProps.styles, label: { fontWeight: 600 } }}
-                  onClick={() => onSelectSection(section.id)}
-                />
-                <Stack gap={0} pl="sm">
-                  {parts.length === 0 && renderOutlineScope(section, null, current)}
-                  {parts.map((part) => (
-                    <PartNode
-                      key={part.id}
-                      section={section}
-                      part={part}
-                      activePart={current && partId === part.id && !blockId && !questionId}
-                      current={current}
-                      partId={partId}
-                      blockId={blockId}
-                      questionId={questionId}
-                      dropTarget={dropPartId === part.id}
-                      onSelectPart={onSelectPart}
-                      onDragOverPart={onDragOverPart}
-                      onDropOnPart={onDropOnPart}
-                    >
-                      {renderOutlineScope(section, part.id, current)}
-                    </PartNode>
-                  ))}
-                </Stack>
-              </div>
+              <SectionNode
+                key={section.id}
+                section={section}
+                examType={examType}
+                current={current}
+                activeSection={activeSection}
+                partId={partId}
+                blockId={blockId}
+                questionId={questionId}
+                dropPartId={dropPartId}
+                onSelectSection={onSelectSection}
+                onSelectPart={onSelectPart}
+                onDragOverPart={onDragOverPart}
+                onDropOnPart={onDropOnPart}
+                renderOutlineScope={renderOutlineScope}
+                parts={parts}
+              />
             );
           })}
         </Stack>

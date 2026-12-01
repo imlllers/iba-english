@@ -35,6 +35,16 @@ public interface MediaFolderRepository extends JpaRepository<MediaFolder, UUID> 
             """)
     boolean existsSiblingName(UserAccount owner, UUID parentId, String name, UUID excludeId);
 
+    @Query("""
+            select count(f) > 0 from MediaFolder f
+            where f.owner = :owner
+              and lower(f.name) = lower(:name)
+              and ((:parentId is null and f.parent is null) or f.parent.id = :parentId)
+              and f.id <> :childId
+              and f.id <> :deletedId
+            """)
+    boolean existsSiblingNameForDelete(UserAccount owner, UUID parentId, String name, UUID childId, UUID deletedId);
+
     Optional<MediaFolder> findByIdAndOwner(UUID id, UserAccount owner);
 
     List<MediaFolder> findByParent(MediaFolder parent);

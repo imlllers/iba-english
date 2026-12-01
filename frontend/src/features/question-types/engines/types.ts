@@ -25,6 +25,10 @@ export type PlayerProps = {
   showWordCountToggle?: boolean;
   onToggleWordCount?: () => void;
   demoMode?: boolean;
+  hideLeftTitle?: boolean;
+  showBank?: boolean;
+  showStatements?: boolean;
+  answerPaneSplit?: boolean;
 };
 
 export type EngineUi = {

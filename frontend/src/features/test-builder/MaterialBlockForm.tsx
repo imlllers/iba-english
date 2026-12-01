@@ -24,6 +24,7 @@ type MaterialBlockFormProps = {
   numberFormat?: QuestionNumberFormat;
   examType?: ExamDisplayType;
   sectionType?: SectionType | null;
+  speakingAutoFlow?: boolean | null;
   onActivate?: () => void;
   onSave: (input: MaterialBlockInput) => Promise<void>;
   onDelete: () => void;
@@ -37,6 +38,7 @@ export function MaterialBlockForm({
   numberFormat = "1",
   examType = "CUSTOM",
   sectionType = null,
+  speakingAutoFlow = null,
   onActivate,
   onSave,
   onDelete,
@@ -112,6 +114,7 @@ export function MaterialBlockForm({
         numberFormat={numberFormat}
         examType={examType}
         sectionType={sectionType}
+        speakingAutoFlow={speakingAutoFlow}
       />
     </Stack>
   );

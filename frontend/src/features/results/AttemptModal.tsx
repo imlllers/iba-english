@@ -191,6 +191,7 @@ function AttemptBody({ attempt, onSaved }: { attempt: AttemptDetail; onSaved: (n
                           attemptId={attempt.id}
                           item={item}
                           examType={examType}
+                          questionNumberFormat={attempt.questionNumberFormat}
                           onSaved={onSaved}
                         />
                       ))}

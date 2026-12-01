@@ -20,29 +20,25 @@ export function OrderingContent({ question, update }: EditorProps) {
     });
   };
 
-  const setPresentation = (value: OrderingPresentation) => {
-    patch({ presentation: value });
-  };
-
   return (
     <Stack gap="md">
       <SegmentedChoice
-        label="Формат ответа"
+        label="Как отвечает участник"
         value={presentation}
         options={[
-          { value: "list", label: "Список" },
-          { value: "slots", label: "Банк и слоты" },
+          { value: "list", label: "Перестановка" },
+          { value: "slots", label: "Собрать из банка" },
         ]}
-        onChange={(value) => setPresentation(value as OrderingPresentation)}
+        onChange={(value) => patch({ presentation: value as OrderingPresentation })}
       />
       <SettingsHint>
         {slots
-          ? "Участник перетаскивает элементы из банка в пропуски. Список ниже – правильный порядок; лишние и текст до/после – по желанию"
-          : "Участник меняет порядок элементов. Список ниже – правильный ответ"}
+          ? "Перетаскивает элементы из банка в пропуски. Лишние и текст вокруг – по желанию"
+          : "Меняет порядок готового списка. Ниже – правильный ответ"}
       </SettingsHint>
 
       <SegmentedChoice
-        label="Вид элементов"
+        label="Что переставляем"
         value={words ? "words" : "parts"}
         options={[
           { value: "words", label: "Слова" },
@@ -52,7 +48,7 @@ export function OrderingContent({ question, update }: EditorProps) {
       />
 
       <ItemListEditor
-        label={words ? "Слова в правильном порядке" : "Части в правильном порядке"}
+        label={words ? "Правильный порядок слов" : "Правильный порядок частей"}
         items={options.items ?? []}
         min={0}
         marker="number"
@@ -73,13 +69,13 @@ export function OrderingContent({ question, update }: EditorProps) {
             onChange={(distractors) => patch({ distractors })}
           />
           <TextInput
-            label="Текст до слотов"
+            label="Текст до пропусков"
             description="Необязательно. Например: The"
             value={options.prefix ?? ""}
             onChange={(event) => patch({ prefix: event.currentTarget.value })}
           />
           <TextInput
-            label="Текст после слотов"
+            label="Текст после пропусков"
             description="Необязательно. Например: fantastic"
             value={options.suffix ?? ""}
             onChange={(event) => patch({ suffix: event.currentTarget.value })}

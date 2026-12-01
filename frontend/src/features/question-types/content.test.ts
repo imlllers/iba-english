@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Doc } from "@/entities/question/types";
-import { blankIds, docPlainText, linesRule, moveItem, plainToDoc, splitSegments } from "./content";
+import type { Doc, Question } from "@/entities/question/types";
+import { blankIds, docPlainText, linesRule, moveItem, plainToDoc, publicView, splitSegments } from "./content";
 
 describe("splitSegments", () => {
   it("splits sentences like the backend", () => {
@@ -59,5 +59,40 @@ describe("helpers", () => {
       caseInsensitive: false,
       normalizeSpaces: true,
     });
+  });
+});
+
+describe("publicView", () => {
+  const items = [
+    { id: "a", text: "one" },
+    { id: "b", text: "two" },
+    { id: "c", text: "three" },
+    { id: "d", text: "four" },
+  ];
+
+  const question = (answerKey: Record<string, unknown>, extra?: Partial<Question>): Question => ({
+    id: "q-order",
+    type: "ORDER_SENTENCES",
+    promptContent: { type: "doc", content: [] },
+    options: { items, presentation: "list" },
+    answerKey,
+    scoringConfig: {},
+    orderIndex: 0,
+    required: true,
+    settings: {},
+    ...extra,
+  });
+
+  it("never shows ordering items in key order", () => {
+    const view = publicView(question({ order: ["a", "b", "c", "d"] }));
+    const shown = (view.options as { items: { id: string }[] }).items.map((item) => item.id);
+    expect(shown).not.toEqual(["a", "b", "c", "d"]);
+    expect(view.answerKey).toBeUndefined();
+  });
+
+  it("does not reshuffle ordering items that already arrived without a key", () => {
+    const shuffled = [items[2], items[0], items[3], items[1]];
+    const view = publicView(question({}, { options: { items: shuffled, presentation: "list" } }));
+    expect((view.options as { items: { id: string }[] }).items.map((item) => item.id)).toEqual(["c", "a", "d", "b"]);
   });
 });

@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import com.iba.testing.question.engine.QuestionEngines;
+import com.iba.testing.question.engine.QuestionSlots;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -243,7 +244,13 @@ public class ReviewService {
         ObjectNode node = summary(attempt);
         node.set("scaleResult", attempt.getScaleResult() == null ? mapper.nullNode() : attempt.getScaleResult());
         JsonNode settings = attempt.getTestVersion().getSettingsSnapshot();
-        node.put("examType", settings.path("examType").asText("CUSTOM"));
+        String examTypeSetting = settings.path("examType").asText("CUSTOM");
+        node.put("examType", examTypeSetting);
+        String numberFormat = settings.path("questionNumberFormat").asText("");
+        if (numberFormat.isBlank()) {
+            numberFormat = "TOEFL".equals(examTypeSetting) ? "none" : "1";
+        }
+        node.put("questionNumberFormat", numberFormat);
         ArrayNode items = node.putArray("answers");
         Map<String, Answer> byQuestion = new LinkedHashMap<>();
         for (Answer answer : answers.findByAttempt(attempt)) {
@@ -265,7 +272,7 @@ public class ReviewService {
                 } else if (lastBoundary.isEmpty()) {
                     lastBoundary = boundary;
                 }
-                int slots = Math.max(1, questionSlotHint(question, examType));
+                int slots = Math.max(1, QuestionSlots.count(question, examType));
                 Answer answer = byQuestion.remove(question.path("id").asText());
                 if (answer != null) {
                     ObjectNode item = answerNode(answer, question, section.path("title").asText(""), number, slots);
@@ -296,44 +303,6 @@ public class ReviewService {
             return "section:" + section.path("id").asText();
         }
         return "test";
-    }
-
-    private static int questionSlotHint(JsonNode question, String examType) {
-        JsonNode blanks = question.path("answerKey").path("blanks");
-        if (blanks.isObject() && blanks.size() > 0) {
-            return blanks.size();
-        }
-        JsonNode errors = question.path("answerKey").path("errors");
-        if (errors.isObject() && errors.size() > 0) {
-            return errors.size();
-        }
-        JsonNode answersNode = question.path("answerKey").path("answers");
-        if (answersNode.isObject() && answersNode.size() > 0) {
-            return answersNode.size();
-        }
-        boolean multiSelect = "MULTIPLE_SELECT".equals(question.path("type").asText(""));
-        boolean ieltsMulti = multiSelect && "IELTS".equals(examType);
-        JsonNode correctIds = question.path("answerKey").path("correctOptionIds");
-        if (correctIds.isArray() && correctIds.size() > 0) {
-            return ieltsMulti ? correctIds.size() : (multiSelect ? 1 : correctIds.size());
-        }
-        int selectCount = question.path("settings").path("selectCount").asInt(0);
-        if (selectCount > 0) {
-            return ieltsMulti ? selectCount : (multiSelect ? 1 : selectCount);
-        }
-        JsonNode left = question.path("options").path("left");
-        if (left.isArray() && left.size() > 0) {
-            return left.size();
-        }
-        JsonNode statements = question.path("options").path("statements");
-        if (statements.isArray() && statements.size() > 0) {
-            return statements.size();
-        }
-        int points = question.path("scoringConfig").path("points").asInt(0);
-        if (multiSelect && points > 1) {
-            return ieltsMulti ? points : 1;
-        }
-        return 1;
     }
 
     private ObjectNode answerNode(Answer answer, JsonNode question, String sectionTitle, int number, int count) {

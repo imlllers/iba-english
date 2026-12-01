@@ -1,17 +1,18 @@
 import { Alert, Box, Button, Card, Group, Modal, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { AnswerData, ContentItem, Doc, PublicQuestion } from "@/entities/question/types";
+import type { AnswerData, Doc, PublicQuestion } from "@/entities/question/types";
 import { errorExplanationsEnabled, normalizeQuestionNumberFormat } from "@/entities/test/settings";
 import {
   formatQuestionRange,
+  navQuestionLabel,
   isSlotAnswered,
   questionSlotCount,
 } from "@/features/question-types/numbering";
 import { ContentFeedView, type ExamAudioBinding } from "@/features/question-types/content/ContentFeedView";
-import { blockItems, contentItemFilled, scopeItems } from "@/features/question-types/content/contentItems";
+import { blockItems, contentItemFilled } from "@/features/question-types/content/contentItems";
 import { instructionHasContent, toInstructionDoc } from "@/features/question-types/content/instructionDoc";
 import { passageFrameStyle, shouldFrameContentItems } from "@/features/question-types/content/passageFrame";
-import { LimitedAudio, ListenFallbackButton } from "@/features/question-types/media/LimitedAudio";
+import { LimitedAudio } from "@/features/question-types/media/LimitedAudio";
 import { useMedia } from "@/features/question-types/media/MediaContext";
 import { PromptView } from "@/features/question-types/prompt/PromptView";
 import { QuestionPlayer, isAnswered } from "@/features/question-types/QuestionPlayer";
@@ -19,6 +20,7 @@ import { engineOf } from "@/features/question-types/registry";
 import { useNow } from "@/shared/lib/useNow";
 import { limitSecondsFromSection } from "@/shared/lib/durationMmSs";
 import { PasswordVisibilityIcon } from "@/shared/ui/PasswordVisibilityIcon";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { Countdown } from "../../Countdown";
 import {
@@ -55,17 +57,15 @@ import { useFocusLossGuard } from "../../useFocusLossGuard";
 import { usePersistentPageIndex } from "../../usePersistentPageIndex";
 import { navUnits } from "../../navUnits";
 import { withDemoPageNav } from "../../RunnerDemoChromeLayout";
-import { showRunnerBack, showRunnerForward } from "../../runnerChromeNav";
+import { runnerChromeNavButtonSize, showRunnerBack, showRunnerForward } from "../../runnerChromeNav";
+import { pageIntroAudios } from "../../toeicListening";
+import { nextScopeBedTrack, resolveActiveScopeBed } from "../../scopeBedPlayer";
 import { canGoToToeflPage, toeflAllowChromeNext } from "./toeflNavigation";
 import type { TestRunnerProps } from "../../runnerTypes";
 import { RunnerScrollPane } from "../../RunnerScrollPane";
 
 function leftSeconds(end: string | null | undefined, now: number) {
   return end ? Math.ceil((new Date(end).getTime() - now) / 1000) : null;
-}
-
-function feedAudioItems(items: ContentItem[]) {
-  return items.filter((item) => item.kind === "audio" && item.mediaId);
 }
 
 export function ToeflRunner(props: TestRunnerProps) {
@@ -186,6 +186,18 @@ export function ToeflRunner(props: TestRunnerProps) {
   }, [initialReadingDone]);
 
   const onAutoPlayBlocked = useCallback(() => setAutoPlayBlocked(true), []);
+
+  useEffect(() => {
+    if (!autoPlayBlocked) {
+      return;
+    }
+    const unlock = () => {
+      setAutoPlayBlocked(false);
+      setListenNonce((value) => value + 1);
+    };
+    document.addEventListener("pointerdown", unlock, { once: true });
+    return () => document.removeEventListener("pointerdown", unlock);
+  }, [autoPlayBlocked]);
 
   const blockExamAudio = useMemo<ExamAudioBinding | undefined>(() => {
     if (!examAudioOn) {
@@ -626,9 +638,6 @@ export function ToeflRunner(props: TestRunnerProps) {
   const pageReadOnly = current && !demoMode
     ? sectionLocked(current.section.id) || partLocked(current.part?.id)
     : false;
-  const sectionFeed = current ? scopeItems(current.section) : [];
-  const partFeed = current?.part ? scopeItems(current.part) : [];
-  const headerAudio = [...feedAudioItems(sectionFeed), ...feedAudioItems(partFeed)];
   const primaryQuestion = current?.questions[0] ?? null;
   const blockPassageFilled = Boolean(
     current?.block
@@ -666,15 +675,42 @@ export function ToeflRunner(props: TestRunnerProps) {
     });
   }, [current]);
   const elevatedPageInstruction = pageInstructionDoc != null;
-  const introQueue = listening && current?.intro
-    ? feedAudioItems(current.intro === "section" ? sectionFeed : partFeed)
-    : [];
+  const introQueue = useMemo(() => {
+    if (!current?.intro) {
+      return [];
+    }
+    return pageIntroAudios(current.intro, current.section, current.part ?? null, {
+      includeExample: current.intro === "part",
+    });
+  }, [current]);
   const introAudio = introQueue[introStep] ?? null;
+  const currentIntro = current?.intro;
+  const activeScopeBed = useMemo(() => {
+    if (!current) {
+      return null;
+    }
+    return resolveActiveScopeBed({
+      section: current.section,
+      part: current.part ?? null,
+      onIntroPage: Boolean(currentIntro),
+    });
+  }, [current, currentIntro]);
+  const scopeBedTrack = useMemo(
+    () => nextScopeBedTrack(activeScopeBed, sessionAudioDone),
+    [activeScopeBed, sessionAudioDone],
+  );
+  const introAudioPending = Boolean(
+    current?.intro
+    && introQueue.length > 0
+    && introQueue.some((item) => !sessionAudioDone.has(item.key)),
+  );
   const finishIntroAudio = () => {
+    const item = introQueue[introStep];
+    if (item) {
+      markAudioEnded(item.key);
+    }
     if (introStep + 1 < introQueue.length) {
       setIntroStep(introStep + 1);
-    } else if (index < pages.length - 1) {
-      go(index + 1);
     }
   };
   const demoPendingAudio = demoMode && (
@@ -687,7 +723,12 @@ export function ToeflRunner(props: TestRunnerProps) {
         markAudioEnded(item.key);
       }
     });
-    if (introAudio && current?.intro) {
+    introQueue.forEach((item) => {
+      if (!sessionAudioDone.has(item.key)) {
+        markAudioEnded(item.key);
+      }
+    });
+    if (current?.intro) {
       setIntroStep(introQueue.length);
       if (index < pages.length - 1) {
         go(index + 1);
@@ -699,12 +740,12 @@ export function ToeflRunner(props: TestRunnerProps) {
     <Box style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0, pointerEvents: "none" }}>
       <LimitedAudio
         key={`${current?.key}-${introStep}-${listenNonce}`}
-        src={media.asset(introAudio.mediaId!)}
+        src={media.asset(introAudio.mediaId)}
         limit={0}
         label="Instructions"
         locked
         playEnabled
-        autoPlay={!autoPlayBlocked}
+        autoPlay={audioAutoStart && !autoPlayBlocked}
         onEnded={finishIntroAudio}
         onAutoPlayBlocked={onAutoPlayBlocked}
       />
@@ -726,37 +767,31 @@ export function ToeflRunner(props: TestRunnerProps) {
       Skip audio
     </Button>
   ) : null;
-  const headerAudioNode = demoMode
-    ? (demoPendingAudio
-      ? demoSkipNode
-      : headerAudio.length > 0 ? (
-        <Stack gap={4}>
-          {headerAudio.map((item) => (
-            <LimitedAudio
-              key={item.id}
-              src={media.asset(item.mediaId!)}
-              limit={0}
-              compact
-              label="Audio"
-            />
-          ))}
-        </Stack>
-      ) : null)
-    : listening
-      ? null
-      : headerAudio.length > 0 ? (
-        <Stack gap={4}>
-          {headerAudio.map((item) => (
-            <LimitedAudio
-              key={item.id}
-              src={media.asset(item.mediaId!)}
-              limit={0}
-              compact
-              label="Audio"
-            />
-          ))}
-        </Stack>
-      ) : null;
+  const hiddenPlayerStyle = {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    overflow: "hidden",
+    opacity: 0,
+    pointerEvents: "none",
+  } as const;
+  const scopeBedAudioNode = scopeBedTrack && activeScopeBed ? (
+    <Box style={hiddenPlayerStyle}>
+      <LimitedAudio
+        key={`scope-bed-${scopeBedTrack.key}`}
+        src={media.asset(scopeBedTrack.mediaId)}
+        limit={0}
+        label="Background"
+        locked
+        playEnabled
+        autoPlay={audioAutoStart && !autoPlayBlocked}
+        completed={sessionAudioDone.has(scopeBedTrack.key)}
+        onEnded={() => markAudioEnded(scopeBedTrack.key)}
+        onAutoPlayBlocked={onAutoPlayBlocked}
+      />
+    </Box>
+  ) : null;
+  const headerAudioNode = demoPendingAudio ? demoSkipNode : null;
 
   const chromeProgressLabel = current
     ? (current.section.title?.trim() || current.section.title)
@@ -765,45 +800,6 @@ export function ToeflRunner(props: TestRunnerProps) {
   const submitSummary = unansweredSlots === 0
     ? "You have answered all the questions. You will not be able to change your answers after submitting."
     : `Unanswered: ${unansweredSlots}/${totalSlotsCount}. You will not be able to change your answers after submitting.`;
-  const finishPanel = (
-    <Stack
-      gap="md"
-      w="100%"
-      maw="var(--runner-toefl-centered-pane-max)"
-      mx="auto"
-      py="sm"
-      px="md"
-    >
-      <Text
-        fw={700}
-        ta="center"
-        style={{ fontSize: "var(--type-h5-size)", lineHeight: "var(--type-h5-line)" }}
-      >
-        Submit your answers?
-      </Text>
-      <Text size="md" ta="center">
-        {submitSummary}
-      </Text>
-      {submitError ? (
-        <Alert color="red" variant="light" role="alert">
-          {submitError}
-        </Alert>
-      ) : null}
-      <Group justify="flex-end" gap="md" wrap="nowrap" w="100%">
-        <Button
-          size="md"
-          variant="default"
-          disabled={submitting}
-          onClick={() => setConfirming(false)}
-        >
-          Cancel
-        </Button>
-        <Button size="md" color="iba" loading={submitting} onClick={onSubmit}>
-          {submitting ? "Submitting…" : "Submit"}
-        </Button>
-      </Group>
-    </Stack>
-  );
   const sectionInstructions = current ? toInstructionDoc(current.section.instructions) : null;
   const partInstructions = current?.part ? toInstructionDoc(current.part.instructions) : null;
 
@@ -982,7 +978,7 @@ export function ToeflRunner(props: TestRunnerProps) {
                             && focusSlot !== null
                             && focusSlot >= unit.start
                             && focusSlot <= unit.end;
-                          const label = formatQuestionRange(unit.start, unit.total, numberFormat);
+                          const label = navQuestionLabel(unit.start, unit.total, numberFormat);
                           return (
                             <Box component="li" key={unit.key}>
                               <UnstyledButton
@@ -1198,7 +1194,6 @@ export function ToeflRunner(props: TestRunnerProps) {
                 numberFormat={numberFormat}
                 examType={examType}
                 examAudio={questionExamAudio(question.id)}
-                hideQuestionsHeading
                 hideBlankNumbers
                 parenLetters
                 headingBelowInstructions
@@ -1274,26 +1269,6 @@ export function ToeflRunner(props: TestRunnerProps) {
     </Stack>
   ) : null;
 
-  const audioListenBanner = autoPlayBlocked && ((examAudioOn && (audioAutoStart || listening || speaking) && gateActiveKey) || introAudio) ? (
-    <Alert color="iba" variant="light" mb="md">
-      <Group justify="space-between" gap="md" wrap="wrap">
-        <Text size="sm">Press “Play” to start the audio. It cannot be paused</Text>
-        <Group gap="md" wrap="nowrap">
-          {demoMode && demoPendingAudio ? (
-            <Button size="compact-sm" variant="default" onClick={skipDemoAudio}>
-              Skip audio
-            </Button>
-          ) : null}
-          <ListenFallbackButton
-            onClick={() => {
-              setAutoPlayBlocked(false);
-              setListenNonce((value) => value + 1);
-            }}
-          />
-        </Group>
-      </Group>
-    </Alert>
-  ) : null;
 
   const partHeaderSeconds = currentPartLeft !== null
     ? currentPartLeft
@@ -1348,6 +1323,7 @@ export function ToeflRunner(props: TestRunnerProps) {
     listeningLocked,
     intro: current?.intro,
     introAudioCount: introQueue.length,
+    introAudioPending,
     groupContent: Boolean(current?.groupContent),
     examAudioOn,
     earlyNextInGroup,
@@ -1378,15 +1354,16 @@ export function ToeflRunner(props: TestRunnerProps) {
     </Group>
   ) : null;
   const showChromeNav = showBack || showForward;
+  const chromeNavButtonSize = runnerChromeNavButtonSize(demoMode);
   const pageNav = current && showChromeNav ? (
     <Group justify="flex-end" gap="md" wrap="nowrap">
       {showBack ? (
-        <Button size="md" variant="default" onClick={() => go(index - 1)}>
+        <Button size={chromeNavButtonSize} variant="default" onClick={() => go(index - 1)}>
           Back
         </Button>
       ) : null}
       {showForward ? (
-        <Button size="md" color="iba" onClick={onChromeNext}>
+        <Button size={chromeNavButtonSize} color="iba" onClick={onChromeNext}>
           {index < pages.length - 1 ? "Next" : "Finish"}
         </Button>
       ) : null}
@@ -1418,8 +1395,8 @@ export function ToeflRunner(props: TestRunnerProps) {
         }}
       >
         {alerts}
-        {audioListenBanner}
         {introAudioNode}
+        {scopeBedAudioNode}
         <Box
           className="runner-toefl-workspace"
           style={{
@@ -1543,25 +1520,7 @@ export function ToeflRunner(props: TestRunnerProps) {
                 overflow: "hidden",
               }}
             >
-              {confirming ? (
-                <RunnerScrollPane
-                  className="runner-page-body"
-                  variant="embed"
-                  style={{ flex: 1, minHeight: 0, height: "100%" }}
-                >
-                  <Box
-                    style={{
-                      minHeight: "100%",
-                      display: "flex",
-                      flexDirection: "column",
-                      justifyContent: "center",
-                      width: "100%",
-                    }}
-                  >
-                    {finishPanel}
-                  </Box>
-                </RunnerScrollPane>
-              ) : current ? (
+              {current ? (
                 withDemoPageNav(demoMode, pageNav, (
                   <>
                     {scopeHeading("main")}
@@ -1673,6 +1632,23 @@ export function ToeflRunner(props: TestRunnerProps) {
           </Box>
         </Box>
       </Box>
+      <ConfirmDialog
+        open={confirming}
+        title="Submit your answers?"
+        confirmLabel="Submit"
+        cancelLabel="Cancel"
+        busyLabel="Submitting…"
+        busy={submitting}
+        error={submitError}
+        onConfirm={onSubmit}
+        onClose={() => {
+          if (!submitting) {
+            setConfirming(false);
+          }
+        }}
+      >
+        {submitSummary}
+      </ConfirmDialog>
       <Modal
         opened={focusGuard.warningOpen}
         onClose={focusGuard.dismissWarning}
@@ -1718,12 +1694,6 @@ export function ToeflRunner(props: TestRunnerProps) {
           width: 100%;
           text-align: left;
           border-radius: var(--mantine-radius-sm);
-        }
-        .runner-toefl-demo-nav-title:hover .mantine-Text-root {
-          color: var(--color-primary);
-        }
-        .runner-toefl-demo-nav-unit:hover:not(:disabled) .runner-toefl-demo-nav-unit-mark {
-          background: var(--color-primary);
         }
         [data-runner-layout="toefl"] .runner-question-split--stacked .runner-group-passage {
           height: auto !important;

@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -65,6 +66,35 @@ class QuestionEnginesTest {
         JsonNode original = question.path("options").path("items");
         JsonNode shown = engines.publicQuestion(question).path("options").path("items");
         assertNotEquals(original, shown);
+    }
+
+    @Test
+    void orderingItemsAreNeverShownInKeyOrder() {
+        for (int index = 0; index < 40; index++) {
+            ObjectNode question = template(QuestionType.ORDER_SENTENCES);
+            List<String> key = new ArrayList<>();
+            question.path("answerKey").path("order").forEach(id -> key.add(id.asText()));
+            List<String> shown = new ArrayList<>();
+            engines.publicQuestion(question).path("options").path("items")
+                    .forEach(item -> shown.add(item.path("id").asText()));
+            assertNotEquals(key, shown, "id " + question.path("id").asText());
+            assertNull(engines.publicQuestion(question).get("answerKey"));
+        }
+    }
+
+    @Test
+    void matchingPreservesRightOrderForParticipants() {
+        ObjectNode question = template(QuestionType.MATCHING);
+        JsonNode original = question.path("options").path("right");
+        JsonNode shown = engines.publicQuestion(question).path("options").path("right");
+        assertEquals(original, shown);
+    }
+
+    @Test
+    void matchingRejectsUnknownOptionLabelStyle() {
+        ObjectNode question = template(QuestionType.MATCHING);
+        ((ObjectNode) question.path("options")).put("optionLabelStyle", "greek");
+        assertThrows(ApiException.class, () -> engines.validate(draft(question), ContentCheck.draft()));
     }
 
     @Test
@@ -134,6 +164,15 @@ class QuestionEnginesTest {
         GradeOutcome outcome = engines.grade(question, text("constructing"));
         assertFalse(outcome.needsReview());
         assertEquals(new BigDecimal("0.00"), outcome.awarded());
+    }
+
+    @Test
+    void multipleSelectPublicViewKeepsSelectCount() {
+        ObjectNode question = template(QuestionType.MULTIPLE_SELECT);
+        int correctCount = question.path("answerKey").path("correctOptionIds").size();
+        ObjectNode view = engines.publicQuestion(question);
+        assertEquals(correctCount, view.path("settings").path("selectCount").asInt());
+        assertNull(view.get("answerKey"));
     }
 
     @Test

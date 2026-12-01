@@ -4,7 +4,7 @@ import { RunnerScrollPane } from "../../RunnerScrollPane";
 import { TakeHeader } from "../../TakeHeader";
 import { TOEFL_CARD_CONTENT_TOP_OFFSET } from "./toeflCardLayout";
 
-export type RunnerStackedLayout = "toefl" | "toeic";
+export type RunnerStackedLayout = "toefl" | "toeic" | "ielts";
 
 type ToeflTakeShellProps = {
   children: ReactNode;
@@ -18,6 +18,9 @@ type ToeflTakeShellProps = {
   headerChildren?: ReactNode;
   beforeWorkspace?: ReactNode;
   cardFooter?: ReactNode;
+  demoCardFill?: boolean;
+  fullWorkspace?: boolean;
+  ieltsTakeChrome?: "live" | "demo";
 };
 
 export function ToeflTakeShell({
@@ -32,11 +35,17 @@ export function ToeflTakeShell({
   headerChildren,
   beforeWorkspace,
   cardFooter,
+  demoCardFill = false,
+  fullWorkspace = false,
+  ieltsTakeChrome,
 }: ToeflTakeShellProps) {
   const fill = fillHeight || centerContent;
   const stretchPage = fillHeight || centerContent;
-  const toeicScrollFill = fillHeight && layout === "toeic";
+  const stackedScrollFill = fillHeight && (layout === "toeic" || layout === "ielts");
+  const workspaceFull = fullWorkspace || layout === "ielts";
   const demoLayout = Boolean(demoNav);
+  const demoFillCard = demoLayout && demoCardFill;
+  const demoNavWidth = "var(--runner-toefl-demo-nav-min, 12rem)";
   const taskColumn = (
   <Box
     style={{
@@ -65,7 +74,7 @@ export function ToeflTakeShell({
         borderTopRightRadius: 0,
       }}
     >
-      {toeicScrollFill ? (
+      {stackedScrollFill ? (
         <>
           <RunnerScrollPane variant="embed" style={{ flex: 1, minHeight: 0, width: "100%" }}>
             <Box
@@ -85,7 +94,7 @@ export function ToeflTakeShell({
           </RunnerScrollPane>
           {cardFooter ? (
             <Box
-              className={`runner-demo-page-nav runner-demo-page-nav--in-card${layout === "toeic" ? " runner-toeic-page-nav" : ""}`}
+              className={`runner-demo-page-nav runner-demo-page-nav--in-card${layout === "toeic" || layout === "ielts" ? " runner-toeic-page-nav" : ""}`}
               style={{
                 flex: "none",
                 background: "var(--mantine-color-white)",
@@ -125,9 +134,10 @@ export function ToeflTakeShell({
   return (
     <Box
       data-runner-layout={embedded ? undefined : layout}
+      data-ielts-take-chrome={!embedded && layout === "ielts" ? (ieltsTakeChrome ?? "live") : undefined}
       style={{
-        minHeight: embedded ? 0 : "100vh",
-        height: embedded ? "100%" : stretchPage ? "100vh" : undefined,
+        minHeight: embedded ? 0 : "100dvh",
+        height: embedded ? "100%" : stretchPage ? "100dvh" : undefined,
         flex: embedded ? 1 : undefined,
         display: "flex",
         flexDirection: "column",
@@ -155,8 +165,8 @@ export function ToeflTakeShell({
             flex: stretchPage ? 1 : undefined,
             minHeight: stretchPage ? 0 : undefined,
             width: "100%",
-            maxWidth: demoLayout ? "none" : "var(--runner-toefl-card-max)",
-            marginInline: demoLayout ? undefined : "auto",
+            maxWidth: demoLayout || workspaceFull ? "none" : "var(--runner-toefl-card-max)",
+            marginInline: demoLayout || workspaceFull ? 0 : "auto",
             display: "flex",
             flexDirection: "column",
           }}
@@ -174,17 +184,19 @@ export function ToeflTakeShell({
                 gap: "var(--mantine-spacing-md)",
               }}
             >
-              <Box
-                aria-hidden
-                className="runner-toefl-demo-nav-balancer"
-                style={{ flex: "1 1 0", minWidth: 0 }}
-              />
+              {demoFillCard ? null : (
+                <Box
+                  aria-hidden
+                  className="runner-toefl-demo-nav-balancer"
+                  style={{ flex: "1 1 0", minWidth: 0 }}
+                />
+              )}
               <Box
                 style={{
-                  flex: "0 1 var(--runner-toefl-card-max)",
+                  flex: demoFillCard ? "1 1 0" : "0 1 var(--runner-toefl-card-max)",
                   minWidth: 0,
-                  width: "min(100%, var(--runner-toefl-card-max))",
-                  maxWidth: "var(--runner-toefl-card-max)",
+                  width: demoFillCard ? "100%" : "min(100%, var(--runner-toefl-card-max))",
+                  maxWidth: demoFillCard ? "none" : "var(--runner-toefl-card-max)",
                   display: "flex",
                   flexDirection: "column",
                 }}
@@ -194,8 +206,10 @@ export function ToeflTakeShell({
               <Box
                 className="runner-toefl-demo-nav-column"
                 style={{
-                  flex: "1 1 0",
-                  minWidth: "var(--runner-toefl-demo-nav-min, 12rem)",
+                  flex: demoFillCard ? `0 0 ${demoNavWidth}` : "1 1 0",
+                  width: demoFillCard ? demoNavWidth : undefined,
+                  maxWidth: demoFillCard ? demoNavWidth : undefined,
+                  minWidth: demoNavWidth,
                   minHeight: 0,
                   display: "flex",
                   flexDirection: "column",

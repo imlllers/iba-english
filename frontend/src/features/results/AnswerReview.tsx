@@ -2,12 +2,13 @@ import { Alert, Box, Button, Collapse, Group, Stack, Table, Text, Textarea, Unst
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import type { AttemptDetail, ReviewedAnswer } from "@/entities/attempt/types";
-import type { ExamDisplayType } from "@/entities/test/types";
+import type { ExamDisplayType, QuestionNumberFormat } from "@/entities/test/types";
+import { defaultQuestionNumberFormat } from "@/entities/test/settings";
 import type { Question, TextRule } from "@/entities/question/types";
 import { QuestionPlayer } from "@/features/question-types/QuestionPlayer";
 import { publicView } from "@/features/question-types/content";
 import { teacherReviewShowTask } from "@/features/question-types/content/teacherReviewTask";
-import { formatQuestionRange } from "@/features/question-types/numbering";
+import { formatQuestionRange, questionNumbersVisible } from "@/features/question-types/numbering";
 import { ENGINES } from "@/features/question-types/engines";
 import { useMedia } from "@/features/question-types/media/MediaContext";
 import { engineOf } from "@/features/question-types/registry";
@@ -121,12 +122,15 @@ function WordCount({ question, text }: { question: Question; text: string }) {
   );
 }
 
-export function AnswerReview({ attemptId, item, examType = "CUSTOM", onSaved }: {
+export function AnswerReview({ attemptId, item, examType = "CUSTOM", questionNumberFormat, onSaved }: {
   attemptId: string;
   item: NumberedAnswer;
   examType?: ExamDisplayType;
+  questionNumberFormat?: QuestionNumberFormat | string;
   onSaved: (detail: AttemptDetail) => void;
 }) {
+  const numberFormat = defaultQuestionNumberFormat(questionNumberFormat, examType);
+  const showNumbers = questionNumbersVisible(numberFormat);
   const { answer, start } = item;
   const [showTask, setShowTask] = useState(false);
   const accepted = answer.question ? acceptedAnswers(answer.question) : null;
@@ -162,7 +166,8 @@ export function AnswerReview({ attemptId, item, examType = "CUSTOM", onSaved }: 
       {showTask && answer.question && taskTextVisible ? (
         <QuestionPlayer
           question={publicView(answer.question)}
-          kicker={examType === "TOEFL" ? "" : formatQuestionRange(start, answer.count ?? 1)}
+          kicker={showNumbers ? formatQuestionRange(start, answer.count ?? 1, numberFormat) : ""}
+          numberFormat={numberFormat}
           answer={{}}
           readOnly
           startNumber={start}

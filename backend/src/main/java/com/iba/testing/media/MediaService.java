@@ -229,21 +229,22 @@ public class MediaService {
     public void deleteFolder(UUID ownerId, UUID folderId) {
         UserAccount owner = users.findById(ownerId).orElseThrow();
         MediaFolder folder = requireOwnedFolder(owner, folderId);
+        UUID deleteId = folder.getId();
         MediaFolder parent = folder.getParent();
+        UUID parentId = parent == null ? null : parent.getId();
         for (MediaFolder child : folders.findByParent(folder)) {
-            UUID parentId = parent == null ? null : parent.getId();
-            if (folders.existsSiblingName(owner, parentId, child.getName(), child.getId())) {
+            if (folders.existsSiblingNameForDelete(owner, parentId, child.getName(), child.getId(), deleteId)) {
                 child.setName(uniqueName(owner, parentId, child.getName(), child.getId()));
             }
             child.setParent(parent);
-            folders.save(child);
+            folders.saveAndFlush(child);
         }
         if (parent == null) {
             assets.clearFolder(folder);
         } else {
             assets.moveAllFromFolder(folder, parent);
         }
-        folders.delete(folder);
+        folders.deleteById(deleteId);
     }
 
     @Transactional

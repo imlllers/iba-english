@@ -57,23 +57,28 @@ function statementCount(question: WithSlots): number {
   return 0;
 }
 
-function multiSelectSlots(question: WithSlots, examType?: ExamDisplayType | null): number {
-  if (!ieltsMultiSelectSlots(examType)) {
-    return 1;
+export function multiSelectPickLimit(question: WithSlots): number {
+  const fromSettings = Number(question.settings?.selectCount);
+  if (Number.isFinite(fromSettings) && fromSettings > 0) {
+    return Math.round(fromSettings);
   }
   const fromKey = question.answerKey?.correctOptionIds?.length;
   if (fromKey && fromKey > 0) {
     return fromKey;
   }
-  const fromSettings = Number(question.settings?.selectCount);
-  if (Number.isFinite(fromSettings) && fromSettings > 0) {
-    return Math.round(fromSettings);
-  }
   const points = Number(question.scoringConfig?.points);
   if (Number.isFinite(points) && points > 1) {
     return Math.round(points);
   }
-  return 1;
+  return 0;
+}
+
+function multiSelectSlots(question: WithSlots, examType?: ExamDisplayType | null): number {
+  if (!ieltsMultiSelectSlots(examType)) {
+    return 1;
+  }
+  const limit = multiSelectPickLimit(question);
+  return limit > 0 ? limit : 1;
 }
 
 function errorSlotIds(question: WithSlots): string[] {
@@ -124,7 +129,7 @@ export function ownQuestionsHeading(
   if (count < 1) {
     return null;
   }
-  if (question.type === "GAPPED_TEXT" || question.type === "TEXT_ERRORS") {
+  if (question.type === "GAPPED_TEXT" || question.type === "TEXT_ERRORS" || question.type === "SENTENCE_GAPS") {
     return formatQuestionsHeading(startNumber, startNumber + count - 1);
   }
   if (question.type === "MULTIPLE_SELECT" && count > 1) {
@@ -213,7 +218,18 @@ export function totalSlots(questions: WithSlots[], examType?: ExamDisplayType | 
   return questions.reduce((sum, question) => sum + questionSlotCount(question, examType), 0);
 }
 
+export function questionNumbersVisible(format: QuestionNumberFormat | undefined): boolean {
+  return format !== "none";
+}
+
+export function navQuestionLabel(start: number, count: number, format: QuestionNumberFormat): string {
+  return formatQuestionRange(start, count, format) || formatQuestionRange(start, count, "1");
+}
+
 export function formatQuestionNumber(n: number, format: QuestionNumberFormat = "1"): string {
+  if (format === "none") {
+    return "";
+  }
   switch (format) {
     case "1.":
       return `${n}.`;
@@ -235,6 +251,9 @@ export function formatQuestionRange(
   count: number,
   format: QuestionNumberFormat = "1",
 ): string {
+  if (format === "none") {
+    return "";
+  }
   if (count <= 1) {
     return formatQuestionNumber(start, format);
   }

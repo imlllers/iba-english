@@ -9,9 +9,11 @@ export function WrittenPlayer({
   answer,
   onAnswer,
   readOnly,
+  examType,
   hideWordCount,
   showWordCountToggle,
   onToggleWordCount,
+  answerPaneSplit = false,
 }: PlayerProps) {
   const text = String(answer.text ?? "");
   const words = countWords(text);
@@ -27,11 +29,11 @@ export function WrittenPlayer({
   const toggle = Boolean(showWordCountToggle && onToggleWordCount);
 
   return (
-    <Stack gap="xs">
+    <Stack gap="xs" w="100%">
       <Textarea
         aria-label="Answer"
-        minRows={4}
-        autosize
+        minRows={answerPaneSplit || examType === "TOEFL" ? 12 : 4}
+        autosize={answerPaneSplit}
         value={text}
         readOnly={readOnly}
         onChange={(event) => onAnswer({ text: event.target.value })}

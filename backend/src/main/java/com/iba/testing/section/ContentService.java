@@ -118,6 +118,9 @@ public class ContentService {
         SectionPart part = requirePart(test, sectionId, partId);
         part.setTitle(request.title().trim());
         part.setInstructions(request.instructions() == null ? "" : request.instructions().trim());
+        if (RequestFields.present(body, "instructionAudioId")) {
+            part.setInstructionAudioId(parseInstructionAudioId(request.instructionAudioId()));
+        }
         TimeLimits.applyPatch(body, request.timeLimitSeconds(), request.timeLimitMinutes(),
                 part::setTimeLimitSeconds, part::setTimeLimitMinutes);
         if (RequestFields.present(body, "oneQuestionPerPage")) {
@@ -125,6 +128,7 @@ public class ContentService {
         }
         if (request.items() != null) {
             ContentCheck.draft().contentItems(request.items(), "items");
+            validatePartContentBed(part.getSection(), request.items());
             part.setItems(request.items());
         }
         if (RequestFields.present(body, "example")) {
@@ -555,6 +559,7 @@ public class ContentService {
         }
         section.setTitle(request.title().trim());
         section.setInstructions(request.instructions() == null ? "" : request.instructions().trim());
+        section.setInstructionAudioId(parseInstructionAudioId(request.instructionAudioId()));
         section.setSectionType(type);
         TimeLimits.apply(request.timeLimitSeconds(), request.timeLimitMinutes(),
                 section::setTimeLimitSeconds, section::setTimeLimitMinutes);
@@ -566,6 +571,7 @@ public class ContentService {
         if (request.items() != null) {
             ContentCheck.draft().contentItems(request.items(), "items");
             section.setItems(request.items());
+            validateSectionContentBed(section);
         } else if (section.getItems() == null) {
             section.setItems(ContentNodes.array());
         }
@@ -580,6 +586,9 @@ public class ContentService {
         }
         section.setTitle(request.title().trim());
         section.setInstructions(request.instructions() == null ? "" : request.instructions().trim());
+        if (RequestFields.present(body, "instructionAudioId")) {
+            section.setInstructionAudioId(parseInstructionAudioId(request.instructionAudioId()));
+        }
         section.setSectionType(type);
         TimeLimits.applyPatch(body, request.timeLimitSeconds(), request.timeLimitMinutes(),
                 section::setTimeLimitSeconds, section::setTimeLimitMinutes);
@@ -592,6 +601,7 @@ public class ContentService {
         if (RequestFields.present(body, "items") && request.items() != null) {
             ContentCheck.draft().contentItems(request.items(), "items");
             section.setItems(request.items());
+            validateSectionContentBed(section);
         }
     }
 
@@ -604,6 +614,36 @@ public class ContentService {
         part.setItems(ContentNodes.array());
         part.setOrderIndex(orderIndex);
         return part;
+    }
+
+    private UUID parseInstructionAudioId(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        ContentCheck.draft().optionalInstructionAudioId(raw, "instructionAudioId");
+        return UUID.fromString(raw.trim());
+    }
+
+    private void validateSectionContentBed(TestSection section) {
+        if (!ContentCheck.draft().itemsContainAudio(section.getItems())) {
+            return;
+        }
+        for (SectionPart part : parts.findBySectionOrderByOrderIndexAsc(section)) {
+            if (ContentCheck.draft().itemsContainAudio(part.getItems())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION",
+                        "Если у секции есть аудио в контенте, у её частей нельзя добавлять аудио в контент");
+            }
+        }
+    }
+
+    private void validatePartContentBed(TestSection section, JsonNode partItems) {
+        if (!ContentCheck.draft().itemsContainAudio(partItems)) {
+            return;
+        }
+        if (ContentCheck.draft().itemsContainAudio(section.getItems())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION",
+                    "Аудио в контенте части нельзя, пока у секции уже есть аудио в контенте");
+        }
     }
 
     private void requireSameIds(List<UUID> current, List<UUID> requested, String message) {

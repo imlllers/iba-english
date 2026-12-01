@@ -4,7 +4,7 @@ import { TakeHeader } from "./TakeHeader";
 
 export function TakeCenteredPage({ children }: { children: ReactNode }) {
   return (
-    <Stack mih="100vh" gap={0} style={{ background: "var(--color-page)" }}>
+    <Stack gap={0} style={{ minHeight: "100dvh", background: "var(--color-page)" }}>
       <TakeHeader />
       <Box
         component="main"

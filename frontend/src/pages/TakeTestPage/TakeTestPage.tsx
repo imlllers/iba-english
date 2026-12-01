@@ -1,8 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { withNormalizedSettings } from "@/entities/test/settings";
 import type { PublicTest } from "@/entities/test/types";
 import { MediaProvider, type MediaResolver } from "@/features/question-types/media/MediaContext";
+import { EquipmentCheck } from "@/features/test-taking/equipment-check/EquipmentCheck";
+import { equipmentCheckContinueLabel, equipmentCheckLayout, equipmentCheckSteps } from "@/features/test-taking/equipment-check/equipmentCheckFlow";
+import { equipmentCheckForTest } from "@/features/test-taking/equipment-check/equipmentCheckNeeds";
 import { TestIntro } from "@/features/test-taking/TestIntro";
 import { TestRunner } from "@/features/test-taking/TestRunner";
 import { partLimitSeconds } from "@/features/test-taking/partTiming";
@@ -38,6 +42,8 @@ export function TakeTestPage() {
   const [resuming, setResuming] = useState(() => Boolean(localStorage.getItem(storedAttemptKey)));
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState("");
+  const [participant, setParticipant] = useState<{ name: string; email: string } | null>(null);
+  const [checkStepIndex, setCheckStepIndex] = useState<number | null>(null);
   const [sectionEnds, setSectionEnds] = useState<Record<string, string | null>>({});
   const [partEnds, setPartEnds] = useState<Record<string, string | null>>({});
   const [questionEnds, setQuestionEnds] = useState<Record<string, string | null>>({});
@@ -242,7 +248,7 @@ export function TakeTestPage() {
     void publicApi.markReadingDone(token, questionId);
   }, [token]);
 
-  const start = async (name: string, email: string) => {
+  const startAttempt = async (name: string, email: string) => {
     setStarting(true);
     setStartError("");
     try {
@@ -258,11 +264,43 @@ export function TakeTestPage() {
       setAudioDone(attempt.audioDone ?? []);
       setReadingStarted(attempt.reading?.started ?? {});
       setReadingDone(attempt.reading?.done ?? []);
+      setCheckStepIndex(null);
+      setParticipant(null);
     } catch (failure) {
       setStartError(failure instanceof ApiError && failure.status < 500 ? "This test cannot be started. Check the details and try again" : "Could not start the test. Check your connection and try again");
+      setCheckStepIndex(null);
     } finally {
       setStarting(false);
     }
+  };
+
+  const onIntroStart = (name: string, email: string) => {
+    const test = intro.data;
+    if (!test) {
+      return;
+    }
+    const needs = equipmentCheckForTest(test);
+    const steps = equipmentCheckSteps(needs.checkPlayback, needs.checkMicrophone);
+    setParticipant({ name, email });
+    if (steps.length === 0) {
+      void startAttempt(name, email);
+      return;
+    }
+    setCheckStepIndex(0);
+  };
+
+  const onEquipmentContinue = () => {
+    const test = intro.data;
+    if (!test || !participant || checkStepIndex === null) {
+      return;
+    }
+    const needs = equipmentCheckForTest(test);
+    const steps = equipmentCheckSteps(needs.checkPlayback, needs.checkMicrophone);
+    if (checkStepIndex >= steps.length - 1) {
+      void startAttempt(participant.name, participant.email);
+      return;
+    }
+    setCheckStepIndex(checkStepIndex + 1);
   };
 
   if (running && media) {
@@ -325,12 +363,32 @@ export function TakeTestPage() {
     );
   }
 
+  const test = withNormalizedSettings(intro.data);
+  const needs = equipmentCheckForTest(test);
+  const checkSteps = equipmentCheckSteps(needs.checkPlayback, needs.checkMicrophone);
+  const checkLayout = equipmentCheckLayout(test.settings.examType);
+
+  if (checkStepIndex !== null && checkSteps[checkStepIndex]) {
+    const kind = checkSteps[checkStepIndex];
+    return (
+      <EquipmentCheck
+        key={`${checkLayout}-${kind}-${checkStepIndex}`}
+        kind={kind}
+        layout={checkLayout}
+        continueLabel={equipmentCheckContinueLabel(checkStepIndex, checkSteps)}
+        starting={starting}
+        onContinue={onEquipmentContinue}
+      />
+    );
+  }
+
   return (
     <TestIntro
-      test={intro.data}
+      test={test}
       starting={starting}
       error={startError}
-      onStart={(name, email) => void start(name, email)}
+      submitLabel={checkSteps.length > 0 ? "Continue" : "Start test"}
+      onStart={onIntroStart}
     />
   );
 }

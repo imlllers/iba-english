@@ -43,7 +43,7 @@ export function blockItems(block: MaterialBlock): ContentItem[] {
   return items;
 }
 
-export function scopeItems(scope: { id: string; items?: ContentItem[] }): ContentItem[] {
+export function scopeItems(scope: { items?: ContentItem[] }): ContentItem[] {
   return scope.items?.length ? scope.items : [];
 }
 

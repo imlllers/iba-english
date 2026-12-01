@@ -1,9 +1,9 @@
-import { Box, Stack, Text, Title } from "@mantine/core";
-import { useLayoutEffect, useRef, useState } from "react";
+import { Box, Stack, Text } from "@mantine/core";
 import type { MatchingOptions } from "@/entities/question/types";
-import { letter } from "@/shared/lib/format";
+import { matchingOptionChoiceLabel, matchingOptionLabelStyle, optionLabel } from "@/shared/lib/format";
 import { Select } from "@/shared/ui/Select";
 import { passageFrameStyle } from "../../content/passageFrame";
+import { matchingAnswerSelectProps } from "./matchingLayout";
 import { formatQuestionNumber } from "../../numbering";
 import type { PlayerProps } from "../types";
 
@@ -25,15 +25,31 @@ const bankItemStyle = {
   fontSize: "inherit",
 } as const;
 
-const measureHostStyle = {
-  position: "absolute",
-  visibility: "hidden",
-  pointerEvents: "none",
+const sectionTitleStyle = {
+  fontSize: "var(--type-body, 1rem)",
+  lineHeight: "inherit",
+  width: "100%",
+} as const;
+
+const bankListVerticalStyle = {
+  listStyle: "none",
+  margin: 0,
+  padding: 0,
+} as const;
+
+const bankUnlabeledOptionsStyle = {
   display: "flex",
-  width: "max-content",
-  gap: "var(--grid-gutter)",
-  left: 0,
-  top: 0,
+  flexWrap: "wrap",
+  justifyContent: "space-evenly",
+  alignItems: "baseline",
+  columnGap: "calc(var(--grid-gutter) * 2)",
+  rowGap: "var(--mantine-spacing-md)",
+  width: "100%",
+  minWidth: 0,
+  margin: 0,
+  fontSize: "inherit",
+  lineHeight: "inherit",
+  boxSizing: "border-box",
 } as const;
 
 export function MatchingPlayer({
@@ -43,6 +59,9 @@ export function MatchingPlayer({
   readOnly,
   startNumber = 1,
   numberFormat = "1",
+  hideLeftTitle = false,
+  showBank = true,
+  showStatements = true,
 }: PlayerProps) {
   const options = question.options as MatchingOptions;
   const pairs = (answer.pairs as Record<string, string>) ?? {};
@@ -51,65 +70,84 @@ export function MatchingPlayer({
   const taken = new Set(Object.values(pairs));
   const leftTitle = options.leftTitle?.trim() ?? "";
   const rightTitle = options.rightTitle?.trim() ?? "";
-
-  const rootRef = useRef<HTMLDivElement>(null);
-  const measureLeftRef = useRef<HTMLDivElement>(null);
-  const measureBankRef = useRef<HTMLDivElement>(null);
-  const [sideBySide, setSideBySide] = useState(false);
-
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    const measureLeft = measureLeftRef.current;
-    const measureBank = measureBankRef.current;
-    if (!root || !measureLeft || !measureBank) return;
-
-    const update = () => {
-      const containerW = root.clientWidth;
-      if (containerW <= 0) return;
-      const half = containerW / 2;
-      const gap = Number.parseFloat(getComputedStyle(root).columnGap || getComputedStyle(root).gap) || 0;
-      const leftW = measureLeft.scrollWidth;
-      const bankW = measureBank.scrollWidth;
-      const fitsSideBySide =
-        leftW <= half && bankW <= half && leftW + bankW + gap <= containerW;
-      setSideBySide(fitsSideBySide);
-    };
-
-    const ro = new ResizeObserver(update);
-    ro.observe(root);
-    update();
-    return () => ro.disconnect();
-  }, [left, right, leftTitle, rightTitle, startNumber, numberFormat]);
+  const labelStyle = matchingOptionLabelStyle(options.optionLabelStyle);
+  const showOptionMarkers = labelStyle !== "none";
+  const formatMarker = (index: number) => optionLabel(index, labelStyle);
+  const bank = (
+    <Box style={passageFrameStyle}>
+      <Stack gap="xs" align={showOptionMarkers ? undefined : "stretch"} style={showOptionMarkers ? undefined : { width: "100%" }}>
+        {rightTitle ? (
+          <Text fw={700} ta="center" style={sectionTitleStyle}>
+            {rightTitle}
+          </Text>
+        ) : null}
+        {showOptionMarkers ? (
+          <Stack gap={6} component="ul" style={bankListVerticalStyle}>
+            {right.map((choice, index) => (
+              <Box key={choice.id} component="li" style={bankItemStyle}>
+                <Text fw={700}>{formatMarker(index)}</Text>
+                <Text fw={500}>{choice.text}</Text>
+              </Box>
+            ))}
+          </Stack>
+        ) : (
+          <Box component="p" style={bankUnlabeledOptionsStyle}>
+            {right.map((choice) => (
+              <Text key={choice.id} component="span" fw={500} style={{ fontSize: "inherit", lineHeight: "inherit", textAlign: "center" }}>
+                {choice.text}
+              </Text>
+            ))}
+          </Box>
+        )}
+      </Stack>
+    </Box>
+  );
 
   const statements = (
-    <Stack gap="xs" style={{ flex: sideBySide ? "1 1 0" : undefined, minWidth: 0, width: sideBySide ? undefined : "100%" }}>
-      {leftTitle ? <Title order={3}>{leftTitle}</Title> : null}
+    <Stack gap="xs" className="iba-matching-statements">
+      {!hideLeftTitle && leftTitle ? (
+        <Text fw={700} ta="center" style={sectionTitleStyle}>
+          {leftTitle}
+        </Text>
+      ) : null}
       <Box component="ol" start={startNumber} style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {left.map((item, index) => {
           const number = startNumber + index;
+          const selectOptions = [
+            { value: "", label: "–" },
+            ...right.map((choice, choiceIndex) => ({
+              value: choice.id,
+              label: showOptionMarkers
+                ? formatMarker(choiceIndex)
+                : matchingOptionChoiceLabel(choiceIndex, choice.text, labelStyle),
+              disabled: !options.allowReuse && taken.has(choice.id) && pairs[item.id] !== choice.id,
+            })),
+          ];
+          const selectLayout = matchingAnswerSelectProps(selectOptions);
+          const questionLabel = formatQuestionNumber(number, numberFormat);
           return (
             <Box key={item.id} component="li" style={rowStyle}>
-              <Text fw={700} style={{ flex: "none", fontSize: "inherit", lineHeight: "inherit" }}>
-                {formatQuestionNumber(number, numberFormat)}
-              </Text>
-              <Text fw={500} style={{ flex: "1 1 8rem", minWidth: 0, fontSize: "inherit", lineHeight: "inherit" }}>
+              {questionLabel ? (
+                <Text fw={700} style={{ flex: "none", fontSize: "inherit", lineHeight: "inherit" }}>
+                  {questionLabel}
+                </Text>
+              ) : null}
+              <Text
+                className="iba-matching-question-text"
+                fw={500}
+                style={{ flex: "1 1 8rem", minWidth: 0, fontSize: "inherit", lineHeight: "inherit" }}
+              >
                 {item.text}
               </Text>
               <Box style={{ flex: "none" }}>
                 <Select
                   size="sm"
                   ariaLabel={`Answer for ${number}`}
+                  {...selectLayout}
                   value={pairs[item.id] ?? ""}
                   disabled={readOnly}
                   onChange={(next) => onAnswer({ pairs: { ...pairs, [item.id]: next } })}
-                  options={[
-                    { value: "", label: "–" },
-                    ...right.map((choice, choiceIndex) => ({
-                      value: choice.id,
-                      label: letter(choiceIndex),
-                      disabled: !options.allowReuse && taken.has(choice.id) && pairs[item.id] !== choice.id,
-                    })),
-                  ]}
+                  options={selectOptions}
                 />
               </Box>
             </Box>
@@ -119,117 +157,14 @@ export function MatchingPlayer({
     </Stack>
   );
 
-  const bankInner = (
-    <Stack gap="xs">
-      {rightTitle ? (
-        <Text fw={700} style={{ fontSize: "inherit", lineHeight: "inherit" }}>
-          {rightTitle}
-        </Text>
-      ) : null}
-      <Stack gap={6} component="ul" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {right.map((choice, index) => (
-          <Box key={choice.id} component="li" style={bankItemStyle}>
-            <Text fw={700}>{letter(index)}</Text>
-            <Text fw={500}>{choice.text}</Text>
-          </Box>
-        ))}
-      </Stack>
-    </Stack>
-  );
-
-  const bank = (
-    <Box
-      style={
-        sideBySide
-          ? {
-              ...passageFrameStyle,
-              marginInline: 0,
-              flex: "0 1 auto",
-              maxWidth: "50%",
-              minWidth: 0,
-            }
-          : passageFrameStyle
-      }
-    >
-      {bankInner}
-    </Box>
-  );
+  if (!showBank && !showStatements) {
+    return null;
+  }
 
   return (
-    <Box
-      ref={rootRef}
-      style={{
-        position: "relative",
-        width: "100%",
-        display: "flex",
-        flexDirection: sideBySide ? "row" : "column",
-        flexWrap: "nowrap",
-        alignItems: sideBySide ? "flex-start" : "stretch",
-        gap: "var(--grid-gutter)",
-      }}
-    >
-      <Box aria-hidden style={measureHostStyle}>
-        <Box ref={measureLeftRef} style={{ width: "max-content" }}>
-          <Stack gap="xs">
-            {leftTitle ? <Title order={3}>{leftTitle}</Title> : null}
-            {left.map((item, index) => {
-              const number = startNumber + index;
-              return (
-                <Box key={item.id} style={{ ...rowStyle, flexWrap: "nowrap", width: "max-content" }}>
-                  <Text fw={700} style={{ flex: "none", fontSize: "inherit", whiteSpace: "nowrap" }}>
-                    {formatQuestionNumber(number, numberFormat)}
-                  </Text>
-                  <Text fw={500} style={{ flex: "none", fontSize: "inherit", whiteSpace: "nowrap" }}>
-                    {item.text}
-                  </Text>
-                  <Box style={{ flex: "none", width: 72 }} />
-                </Box>
-              );
-            })}
-          </Stack>
-        </Box>
-        <Box ref={measureBankRef} style={{ width: "max-content" }}>
-          <Box style={{ ...passageFrameStyle, marginInline: 0 }}>
-            <Stack gap="xs">
-              {rightTitle ? (
-                <Text fw={700} style={{ fontSize: "inherit", whiteSpace: "nowrap" }}>
-                  {rightTitle}
-                </Text>
-              ) : null}
-              {right.map((choice, index) => (
-                <Box
-                  key={choice.id}
-                  style={{
-                    display: "flex",
-                    flexWrap: "nowrap",
-                    gap: "var(--mantine-spacing-xs)",
-                    width: "max-content",
-                  }}
-                >
-                  <Text fw={700} style={{ whiteSpace: "nowrap" }}>
-                    {letter(index)}
-                  </Text>
-                  <Text fw={500} style={{ whiteSpace: "nowrap" }}>
-                    {choice.text}
-                  </Text>
-                </Box>
-              ))}
-            </Stack>
-          </Box>
-        </Box>
-      </Box>
-
-      {sideBySide ? (
-        <>
-          {statements}
-          {bank}
-        </>
-      ) : (
-        <>
-          {bank}
-          {statements}
-        </>
-      )}
-    </Box>
+    <Stack gap={showBank && showStatements ? "var(--grid-gutter)" : undefined} style={{ width: "100%" }}>
+      {showBank ? bank : null}
+      {showStatements ? statements : null}
+    </Stack>
   );
 }

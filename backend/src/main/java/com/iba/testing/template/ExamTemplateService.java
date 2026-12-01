@@ -184,13 +184,28 @@ public class ExamTemplateService {
             ObjectNode binding = settings.putObject("scoreScale");
             binding.put("sourceId", scale.path("id").asText());
             binding.set("scale", scale);
-            ArrayNode mapping = binding.putArray("sections");
-            JsonNode scaleSections = scale.path("sections");
-            for (int index = 0; index < scaleSections.size(); index++) {
-                mapping.addObject().put("sectionIndex", index);
-            }
+            bindScaleSections(binding.putArray("sections"), template.getSections(), scale.path("sections"));
         }
         template.setDefaultSettings(settings);
+    }
+
+    private static void bindScaleSections(ArrayNode mapping, JsonNode templateSections, JsonNode scaleSections) {
+        if (!scaleSections.isArray()) {
+            return;
+        }
+        for (JsonNode scaleSection : scaleSections) {
+            ObjectNode entry = mapping.addObject();
+            String type = scaleSection.path("sectionType").asText("").toUpperCase(Locale.ROOT);
+            if (type.isBlank() || !templateSections.isArray()) {
+                continue;
+            }
+            for (int index = 0; index < templateSections.size(); index++) {
+                if (type.equals(templateSections.get(index).path("sectionType").asText(""))) {
+                    entry.put("sectionIndex", index);
+                    break;
+                }
+            }
+        }
     }
 
     private void validateSections(JsonNode sections) {

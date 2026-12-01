@@ -172,12 +172,12 @@ public class QuestionEngines {
             }
         }
         engine(parse(question.path("type").asText(""))).publicHints(copy);
+        engine(parse(question.path("type").asText(""))).sanitize(copy);
         copy.remove("answerKey");
         copy.remove("title");
         if (copy.get("settings") instanceof ObjectNode settings) {
             settings.remove("errorExplanation");
         }
-        engine(parse(question.path("type").asText(""))).sanitize(copy);
         return copy;
     }
 

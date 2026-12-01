@@ -18,6 +18,7 @@ export function Select({
   styles,
   size = "md",
   withinPortal = true,
+  comboboxProps,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -33,6 +34,7 @@ export function Select({
   styles?: SelectProps["styles"];
   size?: "md" | "sm";
   withinPortal?: boolean;
+  comboboxProps?: SelectProps["comboboxProps"];
 }) {
   const emptyLabel = options.find((option) => option.value === "")?.label;
   const selectable = options.filter((option) => option.value !== "");
@@ -60,7 +62,7 @@ export function Select({
       size={size === "sm" ? "sm" : "md"}
       allowDeselect={false}
       checkIconPosition="right"
-      comboboxProps={{ withinPortal }}
+      comboboxProps={{ withinPortal, ...comboboxProps }}
       onChange={(next) => onChange(!next || next === "__empty__" ? "" : next)}
     />
   );

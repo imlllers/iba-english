@@ -4,7 +4,7 @@ import { SettingsHint } from "@/shared/ui/SettingsHint";
 
 export function MessagePage({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <Stack mih="100vh" gap={0}>
+    <Stack gap={0} style={{ minHeight: "100dvh", background: "var(--color-page)" }}>
       <Group h="var(--chrome-header-height)" px="md" style={{ flex: "none", zIndex: 10, background: "var(--mantine-color-body)", boxShadow: "var(--shadow-chrome)" }}>
         <Image src="/logo-iba.png" alt="IBA Institute" h="var(--logo-height)" w="auto" fit="contain" />
       </Group>

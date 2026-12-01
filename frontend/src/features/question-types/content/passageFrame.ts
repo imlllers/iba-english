@@ -4,7 +4,7 @@ import { contentItemFilled } from "./contentItems";
 import { instructionHasContent } from "./instructionDoc";
 
 export const passageFrameStyle = {
-  border: "1px solid var(--mantine-color-gray-4)",
+  border: "1px solid var(--color-field-border)",
   borderRadius: "var(--mantine-radius-sm)",
   padding: "var(--mantine-spacing-md)",
   width: "fit-content",

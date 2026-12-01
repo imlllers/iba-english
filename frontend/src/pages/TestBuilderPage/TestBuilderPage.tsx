@@ -27,6 +27,8 @@ import { SaveIndicator, type SaveState } from "@/shared/ui/SaveIndicator";
 import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { QuestionEditor } from "@/features/question-types/QuestionEditor";
 import { QuestionLivePreview } from "@/features/question-types/QuestionLivePreview";
+import { scopeItems } from "@/features/question-types/content/contentItems";
+import { toInstructionDoc } from "@/features/question-types/content/instructionDoc";
 import { formatQuestionsHeading, numberQuestionsByScope } from "@/features/question-types/numbering";
 import { typeLabel } from "@/features/question-types/registry";
 import { AddQuestionDialog } from "@/features/test-builder/AddQuestionDialog";
@@ -668,6 +670,7 @@ function TestBuilderPageInner() {
   return (
     <BuilderFrame>
       <AppShell
+        data-test-builder
         layout="alt"
         header={{ height: "var(--chrome-header-height)" }}
         navbar={{ width: "var(--sidebar-width)", breakpoint: "sm" }}
@@ -834,6 +837,10 @@ function TestBuilderPageInner() {
                       alone={sectionParts(section).length === 1}
                       examType={test.settings.examType ?? "CUSTOM"}
                       sectionType={section.sectionType}
+                      sectionTitle={section.title}
+                      sectionInstructions={toInstructionDoc(section.instructions)}
+                      sectionItems={scopeItems(section)}
+                      speakingAutoFlow={section.speakingAutoFlow}
                       defaultOneQuestionPerPage={test.settings.oneQuestionPerPage ?? true}
                       focused
                       onActivate={() => activatePart(section, part)}
@@ -850,6 +857,7 @@ function TestBuilderPageInner() {
                       numberFormat={test.settings.questionNumberFormat}
                       examType={examType}
                       sectionType={section.sectionType}
+                      speakingAutoFlow={section.speakingAutoFlow}
                       onActivate={() => activateBlock(section, block)}
                       onSave={async (input) => setTest(await testsApi.updateMaterialBlock(test.id, section.id, block.id, input))}
                       onDelete={() => askDeleteBlock(section, block)}
@@ -860,6 +868,7 @@ function TestBuilderPageInner() {
                     <SectionForm
                       key={section.id}
                       section={section}
+                      sectionParts={sectionParts(section)}
                       total={test.sections.length}
                       examType={test.settings.examType ?? "CUSTOM"}
                       defaultAllowBackToQuestions={test.settings.allowBackToQuestions ?? true}

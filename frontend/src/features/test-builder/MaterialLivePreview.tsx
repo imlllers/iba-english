@@ -14,9 +14,9 @@ import { formatQuestionRange, ownQuestionsHeading, questionSlotCount } from "@/f
 import { ScopeInstructionView } from "@/features/question-types/content/ScopeInstructionView";
 import { PromptView } from "@/features/question-types/prompt/PromptView";
 import { QuestionPlayer } from "@/features/question-types/QuestionPlayer";
-import { ToeflElevatedInstruction } from "@/features/test-taking/layouts/toefl/ToeflElevatedInstruction";
-import { previewBlockHasSideText, toeflPageInstructionDoc } from "@/features/test-taking/layouts/toefl/toeflPageInstruction";
 import { toeicBlockGroupPreview } from "@/features/test-taking/toeicGroupLayout";
+import { IeltsMaterialPreview } from "@/features/test-taking/layouts/ielts/IeltsMaterialPreview";
+import { ToeflMaterialPreview } from "@/features/test-taking/layouts/toefl/ToeflMaterialPreview";
 
 type PreviewQuestion = {
   question: Question;
@@ -36,6 +36,10 @@ type MaterialLivePreviewProps = {
   previewScope?: MaterialPreviewScope;
   example?: PartExample | null;
   sectionType?: SectionType | null;
+  sectionTitle?: string;
+  sectionInstructions?: Doc;
+  sectionItems?: ContentItem[];
+  speakingAutoFlow?: boolean | null;
 };
 
 export function MaterialLivePreview({
@@ -49,6 +53,10 @@ export function MaterialLivePreview({
   previewScope = "block",
   example = null,
   sectionType = null,
+  sectionTitle = "",
+  sectionInstructions,
+  sectionItems = [],
+  speakingAutoFlow = null,
 }: MaterialLivePreviewProps) {
   const partIntroPreview = previewScope === "part" && (examType === "TOEIC" || examType === "CUSTOM");
   const hasInstructions = instructionHasContent(instructions);
@@ -57,20 +65,10 @@ export function MaterialLivePreview({
   const hasQuestions = questions.length > 0;
   const hasExample = partIntroPreview && partExampleFilled(example);
   const empty = !hasTitle && !hasInstructions && !hasMedia && !hasQuestions && !hasExample;
-  const toefl = examType === "TOEFL";
   const blockPreview = previewScope === "block";
-  const blockAudio = items.some((item) => item.kind === "audio" && item.mediaId);
-  const audioGroupListenOnly = toefl && blockPreview && blockAudio && questions.length > 1;
-  const listenItems = items.filter((item) => item.kind !== "text");
   const toeicListening = examType === "TOEIC" && sectionType === "LISTENING";
   const toeicTaskHeading = examType === "TOEIC" && (sectionType === "SPEAKING" || sectionType === "WRITING");
   const toeicGroupLayout = toeicBlockGroupPreview(examType, blockPreview, hasQuestions, items, hasInstructions);
-  const sideText = toefl
-    && blockPreview
-    && !audioGroupListenOnly
-    && previewBlockHasSideText(items)
-    && hasQuestions;
-  const inBlockContext = toefl && blockPreview && !audioGroupListenOnly;
   const [answers, setAnswers] = useState<Record<string, AnswerData>>({});
   const questionIds = questions.map((item) => item.question.id).join("|");
 
@@ -78,37 +76,52 @@ export function MaterialLivePreview({
     setAnswers({});
   }, [questionIds]);
 
+  if (examType === "IELTS") {
+    return (
+      <IeltsMaterialPreview
+        ariaLabel={ariaLabel}
+        title={title}
+        sectionTitle={sectionTitle}
+        sectionInstructions={sectionInstructions}
+        sectionItems={sectionItems}
+        instructions={instructions}
+        items={items}
+        questions={questions}
+        numberFormat={numberFormat}
+        previewScope={previewScope}
+        sectionType={sectionType}
+        speakingAutoFlow={speakingAutoFlow}
+      />
+    );
+  }
+
+  if (examType === "TOEFL") {
+    return (
+      <ToeflMaterialPreview
+        ariaLabel={ariaLabel}
+        title={title}
+        instructions={instructions}
+        items={items}
+        questions={questions}
+        numberFormat={numberFormat}
+        previewScope={previewScope}
+        sectionType={sectionType}
+        speakingAutoFlow={speakingAutoFlow}
+      />
+    );
+  }
+
   const groupTitle = title?.trim() ?? "";
-  const topBlockInstructionDoc =
-    inBlockContext && hasInstructions
-      ? toeflPageInstructionDoc({
-          blockInstructions: instructions,
-          blockItems: items,
-          inBlockContext: true,
-        })
-      : null;
 
   const questionNodes = questions.map(({ question, startNumber }) => {
     const count = questionSlotCount(question, examType);
     const ownHeading = ownQuestionsHeading(question, startNumber, examType);
-    const elevatedDoc = toefl
-      ? toeflPageInstructionDoc({
-          blockInstructions: instructions,
-          blockItems: items,
-          question,
-          inBlockContext,
-          questionPage: true,
-        })
-      : null;
-    const elevated = elevatedDoc != null;
-    const showElevatedHere = elevated && !topBlockInstructionDoc;
     const toeicSpeakingPreview = examType === "TOEIC" && sectionType === "SPEAKING";
     const readingTotal = typeof question.settings.readingSeconds === "number" && question.settings.readingSeconds > 0
       ? question.settings.readingSeconds
       : 0;
     return (
       <Stack key={question.id} gap="md">
-        {showElevatedHere && elevatedDoc ? <ToeflElevatedInstruction doc={elevatedDoc} /> : null}
         <QuestionPlayer
           question={publicView(question)}
           kicker={formatQuestionRange(startNumber, count, numberFormat)}
@@ -117,14 +130,10 @@ export function MaterialLivePreview({
           startNumber={startNumber}
           numberFormat={numberFormat}
           examType={examType}
-          hideQuestionsHeading={
-            toefl || examType === "TOEIC" || Boolean(groupTitle && ownHeading === groupTitle)
-          }
-          hideInstructions={elevated}
-          hideTaskAudio={toefl || toeicListening}
-          hideBlankNumbers={toefl || examType === "TOEIC"}
-          parenLetters={toefl || examType === "TOEIC"}
-          headingBelowInstructions={toefl}
+          hideQuestionsHeading={Boolean(groupTitle && ownHeading === groupTitle)}
+          hideTaskAudio={toeicListening}
+          hideBlankNumbers={examType === "TOEIC"}
+          parenLetters={examType === "TOEIC"}
           questionBlockHeading={toeicTaskHeading ? toeflQuestionBlockHeading(startNumber, count) : undefined}
           speakingAutoFlow={toeicSpeakingPreview}
           speakingPreviewStatic={toeicSpeakingPreview}
@@ -140,9 +149,6 @@ export function MaterialLivePreview({
     if (!hasInstructions) {
       return null;
     }
-    if (toefl && blockPreview) {
-      return <ToeflElevatedInstruction doc={instructions} pageLead={!audioGroupListenOnly} />;
-    }
     if (examType === "TOEIC" && previewScope === "part") {
       return <ScopeInstructionView doc={instructions} examType={examType} scope="part" />;
     }
@@ -153,46 +159,25 @@ export function MaterialLivePreview({
     );
   })();
 
-  const blockElevatedTop = topBlockInstructionDoc ? (
-    <ToeflElevatedInstruction doc={topBlockInstructionDoc} />
-  ) : null;
-
   const mediaNode = (feed: ContentItem[]) => {
     const visible = toeicListening
       ? feed.filter((item) => !(item.kind === "audio" && item.mediaId))
       : feed;
     return visible.some(contentItemFilled) ? (
       <Box style={shouldFrameContentItems(visible, examType) ? passageFrameStyle : undefined}>
-        <ContentFeedView items={visible} hideAudio={toefl && blockPreview} />
+        <ContentFeedView items={visible} />
       </Box>
     ) : null;
   };
 
   const scopeTitle = hasTitle ? (
-    <Text
-      fw={700}
-      ta={toefl ? "center" : undefined}
-      style={
-        toefl
-          ? { fontSize: "var(--type-h5-size)", lineHeight: "var(--type-h5-line)" }
-          : { fontSize: "inherit", lineHeight: "inherit" }
-      }
-    >
+    <Text fw={700} style={{ fontSize: "inherit", lineHeight: "inherit" }}>
       {groupTitle}
     </Text>
   ) : null;
 
   let body: ReactNode;
-  if (toefl && !blockPreview) {
-    body = (
-      <Stack gap="xl" w="100%" align="stretch">
-        {scopeTitle}
-        {instructionNode}
-        {mediaNode(items)}
-      </Stack>
-    );
-  } else if (!toefl) {
-    body = partIntroPreview ? (
+  body = partIntroPreview ? (
       <Stack gap="sm">
         {instructionNode}
         {hasExample ? <PartExampleView example={example} framed={examType !== "TOEIC"} /> : null}
@@ -226,67 +211,6 @@ export function MaterialLivePreview({
         {questionNodes}
       </>
     );
-  } else if (audioGroupListenOnly) {
-    const visualItems = items.filter(
-      (item) => (item.kind === "image" || item.kind === "video") && contentItemFilled(item),
-    );
-    const audioItems = items.filter((item) => item.kind === "audio" && item.mediaId);
-    const listenSplit = visualItems.length > 0;
-    body = listenSplit ? (
-      <>
-        {blockElevatedTop ?? instructionNode}
-        <Box
-          style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-            gap: "var(--mantine-spacing-md)",
-            alignItems: "start",
-          }}
-        >
-          <Box>{mediaNode(visualItems)}</Box>
-          <Stack gap="sm" w="100%">
-            {audioItems.length > 0 ? (
-              <Box style={shouldFrameContentItems(audioItems, examType) ? passageFrameStyle : undefined}>
-                <ContentFeedView items={audioItems} />
-              </Box>
-            ) : null}
-          </Stack>
-        </Box>
-      </>
-    ) : (
-      <Stack gap="sm" w="100%">
-        {instructionNode}
-        {mediaNode(listenItems)}
-      </Stack>
-    );
-  } else if (sideText) {
-    body = (
-      <>
-        {blockElevatedTop ?? instructionNode}
-        <Box
-          style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-            gap: "var(--mantine-spacing-md)",
-            alignItems: "start",
-          }}
-        >
-          <Box>{mediaNode(items)}</Box>
-          <Stack gap="md">{questionNodes}</Stack>
-        </Box>
-      </>
-    );
-  } else {
-    body = (
-      <Stack gap="md" w="100%">
-        {blockElevatedTop ?? instructionNode}
-        {mediaNode(items)}
-        <Stack gap="md" w="100%">
-          {questionNodes}
-        </Stack>
-      </Stack>
-    );
-  }
 
   if (examType === "TOEIC" && (previewScope === "section" || previewScope === "part")) {
     return (

@@ -1,5 +1,6 @@
 import { Box, Checkbox, Radio, Stack, Text } from "@mantine/core";
 import type { Item } from "@/entities/question/types";
+import { multiSelectPickLimit } from "../../numbering";
 import { letter } from "@/shared/lib/format";
 import type { PlayerProps } from "../types";
 
@@ -9,24 +10,12 @@ export function ChoicePlayer({
   onAnswer,
   readOnly,
   parenLetters = false,
+  examType = "CUSTOM",
 }: PlayerProps) {
   const options: Item[] = Array.isArray(question.options) ? question.options : [];
   const multiple = question.type === "MULTIPLE_SELECT";
   const selected = multiple ? ((answer.optionIds as string[]) ?? []) : [String(answer.optionId ?? "")];
-  const selectLimit = (() => {
-    if (!multiple) {
-      return 0;
-    }
-    const fromSettings = Number(question.settings?.selectCount);
-    if (Number.isFinite(fromSettings) && fromSettings > 0) {
-      return Math.round(fromSettings);
-    }
-    const points = Number(question.scoringConfig?.points);
-    if (Number.isFinite(points) && points > 1) {
-      return Math.round(points);
-    }
-    return 0;
-  })();
+  const selectLimit = multiple ? multiSelectPickLimit(question) : 0;
 
   const change = (id: string, checked: boolean) => {
     if (!multiple) {
@@ -40,9 +29,12 @@ export function ChoicePlayer({
     onAnswer({ optionIds: options.map((option) => option.id).filter((value) => next.includes(value)) });
   };
 
+  const ielts = examType === "IELTS";
+  const useParenLetters = parenLetters && !ielts;
+
   const marker = (index: number) => {
     const ch = letter(index);
-    if (parenLetters) {
+    if (useParenLetters) {
       return { text: `(${ch})`, fw: 500 as const };
     }
     return { text: ch, fw: 700 as const };
@@ -76,10 +68,7 @@ export function ChoicePlayer({
               {multiple ? (
                 <Checkbox
                   checked={checked}
-                  disabled={
-                    readOnly
-                    || (selectLimit > 0 && !checked && selected.length >= selectLimit)
-                  }
+                  disabled={readOnly}
                   label={label(index, option.text)}
                   styles={{
                     body: { alignItems: "center" },

@@ -1,9 +1,10 @@
 import { Badge, Box, Image } from "@mantine/core";
-import { Fragment, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useRef, type CSSProperties, type ReactNode } from "react";
 import type { Doc, DocMark, DocNode } from "@/entities/question/types";
 import { blankIds } from "../content";
 import { useMedia } from "../media/MediaContext";
 import { layoutGapAdjacentInlines, type GapAdjacentAffix } from "./gapAdjacentInlines";
+import { useSyncPromptTableWidths } from "./useSyncPromptTableWidths";
 
 export type BlankRenderer = (id: string, index: number, affixes?: GapAdjacentAffix) => ReactNode;
 
@@ -22,6 +23,8 @@ const ALIGN: Record<string, CSSProperties> = {
 };
 
 export function PromptView({ doc, renderBlank, markers = false, startNumber = 1 }: PromptViewProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  useSyncPromptTableWidths(rootRef, doc);
   const media = useMedia();
   const order = blankIds(doc);
   const fallback: BlankRenderer = (_, index, affixes) => (
@@ -137,7 +140,9 @@ export function PromptView({ doc, renderBlank, markers = false, startNumber = 1 
       case "blockquote":
         return (
           <blockquote key={key} className="iba-blockquote">
-            {body}
+            {isEmptyBlock(node)
+              ? <p>{"\u00A0"}</p>
+              : content.map((child, index) => render(child, `${key}-${index}`))}
           </blockquote>
         );
       case "horizontalRule":
@@ -162,7 +167,6 @@ export function PromptView({ doc, renderBlank, markers = false, startNumber = 1 
             key={key}
             colSpan={span(node.attrs?.colspan)}
             rowSpan={span(node.attrs?.rowspan)}
-            style={{ border: "1px solid var(--mantine-color-gray-3)", padding: "6px 8px", verticalAlign: "top" }}
           >
             {cellBody}
           </td>
@@ -174,7 +178,7 @@ export function PromptView({ doc, renderBlank, markers = false, startNumber = 1 
   };
 
   return (
-    <Box className="iba-prompt">
+    <Box ref={rootRef} className="iba-prompt">
       {(doc?.content ?? []).map((node, index) => render(node, index))}
     </Box>
   );

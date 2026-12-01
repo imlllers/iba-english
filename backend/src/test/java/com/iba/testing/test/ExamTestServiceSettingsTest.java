@@ -64,6 +64,32 @@ class ExamTestServiceSettingsTest {
         ObjectNode raw = new ObjectMapper().createObjectNode();
         raw.put("examType", "TOEFL");
         ObjectNode cleaned = service.cleanSettings(raw);
-        assertEquals("1.", cleaned.path("questionNumberFormat").asText());
+        assertEquals("none", cleaned.path("questionNumberFormat").asText());
+    }
+
+    @Test
+    void cleanSettingsKeepsExplicitNoneFormat() {
+        ObjectNode raw = new ObjectMapper().createObjectNode();
+        raw.put("examType", "IELTS");
+        raw.put("questionNumberFormat", "none");
+        ObjectNode cleaned = service.cleanSettings(raw);
+        assertEquals("none", cleaned.path("questionNumberFormat").asText());
+    }
+
+    @Test
+    void cleanSettingsDefaultsToeflQuestionNumberScope() {
+        ObjectNode raw = new ObjectMapper().createObjectNode();
+        raw.put("examType", "TOEFL");
+        ObjectNode cleaned = service.cleanSettings(raw);
+        assertEquals("part", cleaned.path("questionNumberScope").asText());
+    }
+
+    @Test
+    void cleanSettingsKeepsExplicitToeflQuestionNumberScope() {
+        ObjectNode raw = new ObjectMapper().createObjectNode();
+        raw.put("examType", "TOEFL");
+        raw.put("questionNumberScope", "test");
+        ObjectNode cleaned = service.cleanSettings(raw);
+        assertEquals("test", cleaned.path("questionNumberScope").asText());
     }
 }

@@ -8,6 +8,7 @@ import com.iba.testing.question.Question;
 import com.iba.testing.question.QuestionRepository;
 import com.iba.testing.question.engine.ContentNodes;
 import com.iba.testing.question.engine.QuestionEngines;
+import com.iba.testing.question.engine.QuestionSlots;
 import com.iba.testing.section.MaterialBlock;
 import com.iba.testing.section.MaterialBlockRepository;
 import com.iba.testing.section.SectionPart;
@@ -94,7 +95,14 @@ public class TestViews {
     }
 
     public int questionCount(ExamTest test) {
-        return (int) questions.countByTestId(test.getId());
+        String examType = test.getSettings().path("examType").asText("CUSTOM");
+        int total = 0;
+        for (TestSection section : sections.findByTestOrderByOrderIndexAsc(test)) {
+            for (Question question : questions.findBySectionOrderByOrderIndexAsc(section)) {
+                total += Math.max(1, QuestionSlots.count(questionNode(question, true), examType));
+            }
+        }
+        return total;
     }
 
     private ObjectNode meta(ExamTest test, OffsetDateTime publishedAt) {
@@ -137,6 +145,11 @@ public class TestViews {
             node.put("id", section.getId().toString());
             node.put("title", section.getTitle());
             node.put("instructions", section.getInstructions());
+            if (section.getInstructionAudioId() == null) {
+                node.putNull("instructionAudioId");
+            } else {
+                node.put("instructionAudioId", section.getInstructionAudioId().toString());
+            }
             node.set("items", section.getItems() == null ? mapper.createArrayNode() : section.getItems());
             node.put("orderIndex", section.getOrderIndex());
             node.put("sectionType", section.getSectionType().name());
@@ -175,6 +188,11 @@ public class TestViews {
         node.put("id", part.getId().toString());
         node.put("title", part.getTitle());
         node.put("instructions", part.getInstructions());
+        if (part.getInstructionAudioId() == null) {
+            node.putNull("instructionAudioId");
+        } else {
+            node.put("instructionAudioId", part.getInstructionAudioId().toString());
+        }
         node.set("items", part.getItems() == null ? mapper.createArrayNode() : part.getItems());
         if (part.getTimeLimitMinutes() == null) {
             node.putNull("timeLimitMinutes");
@@ -267,23 +285,6 @@ public class TestViews {
                 ? settings.path("videoAutoStart").asBoolean(false)
                 : settings.path("audioAutoStart").asBoolean(false);
         node.put("videoAutoStart", videoAutoStart);
-        String numberFormat = settings.path("questionNumberFormat").asText("1");
-        if (!numberFormat.equals("1")
-                && !numberFormat.equals("1.")
-                && !numberFormat.equals("1)")
-                && !numberFormat.equals("(1)")
-                && !numberFormat.equals("Q1")
-                && !numberFormat.equals("Question 1")) {
-            numberFormat = "1";
-        }
-        node.put("questionNumberFormat", numberFormat);
-        String numberScope = settings.path("questionNumberScope").asText("test");
-        if (!numberScope.equals("test")
-                && !numberScope.equals("section")
-                && !numberScope.equals("part")) {
-            numberScope = "test";
-        }
-        node.put("questionNumberScope", numberScope);
         String examType = settings.path("examType").asText("CUSTOM");
         if (!examType.equals("CUSTOM")
                 && !examType.equals("IELTS")
@@ -292,6 +293,28 @@ public class TestViews {
             examType = "CUSTOM";
         }
         node.put("examType", examType);
+        String numberFormat = settings.path("questionNumberFormat").asText("");
+        if (numberFormat.isBlank()) {
+            numberFormat = examType.equals("TOEFL") ? "none" : "1";
+        } else if (!numberFormat.equals("none")
+                && !numberFormat.equals("1")
+                && !numberFormat.equals("1.")
+                && !numberFormat.equals("1)")
+                && !numberFormat.equals("(1)")
+                && !numberFormat.equals("Q1")
+                && !numberFormat.equals("Question 1")) {
+            numberFormat = "1";
+        }
+        node.put("questionNumberFormat", numberFormat);
+        String numberScope = settings.path("questionNumberScope").asText("");
+        if (numberScope.isBlank()) {
+            numberScope = examType.equals("TOEFL") ? "part" : "test";
+        } else if (!numberScope.equals("test")
+                && !numberScope.equals("section")
+                && !numberScope.equals("part")) {
+            numberScope = "test";
+        }
+        node.put("questionNumberScope", numberScope);
         node.put("oneQuestionPerPage", settings.path("oneQuestionPerPage").asBoolean(true));
         String errorExplanationMode = settings.path("errorExplanationMode").asText("off");
         if (!errorExplanationMode.equals("off")

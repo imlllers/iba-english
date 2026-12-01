@@ -21,6 +21,7 @@ type ItemListEditorProps<T extends Item> = {
   extra?: (item: T, index: number) => ReactNode;
   aside?: (item: T, index: number) => ReactNode;
   requiredMarker?: boolean;
+  formatMarker?: (index: number) => string;
 };
 
 export function ItemListEditor<T extends Item>({
@@ -38,6 +39,7 @@ export function ItemListEditor<T extends Item>({
   extra,
   aside,
   requiredMarker,
+  formatMarker,
 }: ItemListEditorProps<T>) {
   const showRequiredMarker = requiredMarker ?? min > 0;
   const update = (index: number, text: string) => onChange(items.map((item, current) => (current === index ? { ...item, text } : item)));
@@ -45,6 +47,12 @@ export function ItemListEditor<T extends Item>({
   const add = () => {
     if (!canAdd) return;
     onChange([...items, create ? create() : ({ id: newId(), text: "" } as T)]);
+  };
+  const markerText = (index: number) => {
+    if (formatMarker) {
+      return formatMarker(index);
+    }
+    return marker === "letter" ? letter(index) : startNumber + index;
   };
   const stacked = multiline || Boolean(extra);
   const rowControlHeight = "var(--input-height, var(--control-height, 36px))";
@@ -68,7 +76,7 @@ export function ItemListEditor<T extends Item>({
             gap="sm"
             wrap="nowrap"
           >
-            {marker !== "none" && (
+            {(marker !== "none" || formatMarker) && (
               <Text
                 w={28}
                 ta="right"
@@ -79,7 +87,7 @@ export function ItemListEditor<T extends Item>({
                   fontWeight: 700,
                 }}
               >
-                {marker === "letter" ? letter(index) : startNumber + index}
+                {markerText(index)}
               </Text>
             )}
             <Stack gap="xs" style={{ flex: 1, minWidth: 0 }}>

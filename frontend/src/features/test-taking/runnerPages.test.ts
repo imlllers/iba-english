@@ -20,7 +20,7 @@ function question(id: string, partId?: string | null): PublicQuestion {
 function section(
   id: string,
   questions: PublicQuestion[],
-  parts?: { id: string; title: string; instructions: string; orderIndex: number }[],
+  parts?: { id: string; title: string; instructions: string; orderIndex: number; oneQuestionPerPage?: boolean | null }[],
 ): PublicSection {
   return {
     id,
@@ -82,5 +82,44 @@ describe("buildRunnerPages numberScope", () => {
       ["part-p2", 1, 1],
       ["section-s2", 1, 2],
     ]);
+  });
+
+  it("IELTS splits material block when part is one-per-page", () => {
+    const blockId = "block-1";
+    const grouped = section(
+      "s1",
+      [
+        { ...question("q1", "p1"), materialBlockId: blockId } as PublicQuestion,
+        { ...question("q2", "p1"), materialBlockId: blockId } as PublicQuestion,
+      ],
+      [{ id: "p1", title: "P1", instructions: "", orderIndex: 0 }],
+    );
+    const pages = buildRunnerPages([grouped], { oneQuestionPerPage: true, examType: "IELTS", numberScope: "test" });
+    expect(pages).toHaveLength(2);
+    expect(pages.map((page) => page.questions[0]?.id)).toEqual(["q1", "q2"]);
+    expect(pages.every((page) => page.questions.length === 1)).toBe(true);
+  });
+
+  it("IELTS groups material block when part shows all on one screen", () => {
+    const blockId = "block-1";
+    const grouped: PublicSection = {
+      ...section(
+        "s1",
+        [
+          { ...question("q1", "p1"), materialBlockId: blockId } as PublicQuestion,
+          { ...question("q2", "p1"), materialBlockId: blockId } as PublicQuestion,
+          { ...question("q3", "p1"), materialBlockId: "block-2" } as PublicQuestion,
+        ],
+        [{ id: "p1", title: "P1", instructions: "", orderIndex: 0, oneQuestionPerPage: false }],
+      ),
+      materialBlocks: [
+        { id: blockId, title: "Passage", instructions: "", content: { type: "doc", content: [] }, orderIndex: 0, partId: "p1" },
+        { id: "block-2", title: "Passage 2", instructions: "", content: { type: "doc", content: [] }, orderIndex: 1, partId: "p1" },
+      ],
+    };
+    const pages = buildRunnerPages([grouped], { oneQuestionPerPage: true, examType: "IELTS", numberScope: "test" });
+    expect(pages).toHaveLength(2);
+    expect(pages[0].questions.map((q) => q.id)).toEqual(["q1", "q2"]);
+    expect(pages[1].questions.map((q) => q.id)).toEqual(["q3"]);
   });
 });

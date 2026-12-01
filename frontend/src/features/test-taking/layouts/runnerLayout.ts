@@ -9,9 +9,9 @@ export function runnerLayoutOf(examType: ExamDisplayType | null | undefined): Ru
 }
 
 export function usesStackedTakeChrome(examType: ExamDisplayType | null | undefined): boolean {
-  return examType === "TOEFL" || examType === "TOEIC";
+  return examType === "TOEFL" || examType === "TOEIC" || examType === "IELTS" || examType === "CUSTOM";
 }
 
-export function stackedLayoutOf(examType: ExamDisplayType | null | undefined): "toefl" | "toeic" {
-  return examType === "TOEIC" ? "toeic" : "toefl";
+export function stackedLayoutOf(examType: ExamDisplayType | null | undefined): RunnerLayout {
+  return runnerLayoutOf(examType);
 }
