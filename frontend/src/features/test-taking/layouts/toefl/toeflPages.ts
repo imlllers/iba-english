@@ -1,7 +1,7 @@
 import type { ExamDisplayType, MaterialBlock } from "@/entities/test/types";
 import { blockItems, contentItemFilled } from "@/features/question-types/content/contentItems";
-import { scopeItems } from "@/features/question-types/content/contentItems";
 import { instructionHasContent, toInstructionDoc } from "@/features/question-types/content/instructionDoc";
+import { scopeHasInstructionAudio } from "@/features/question-types/content/scopeContentAudio";
 import { questionSlotCount } from "@/features/question-types/numbering";
 import type { RunnerPage } from "../../runnerPages";
 import { partExampleFilled } from "@/features/question-types/content/partExample";
@@ -14,9 +14,6 @@ export type ToeflPage = RunnerPage & {
 };
 
 const hasText = (raw: string | null | undefined) => instructionHasContent(toInstructionDoc(raw ?? ""));
-
-type Scope = Parameters<typeof scopeItems>[0];
-const hasAudio = (scope: Scope) => scopeItems(scope).some((item) => item.kind === "audio" && item.mediaId);
 
 export const isListening = (page: RunnerPage) => page.section.sectionType === "LISTENING";
 
@@ -135,7 +132,13 @@ export function withPartExampleIntros(pages: RunnerPage[]): ToeflPage[] {
   return result;
 }
 
-export function withScopeIntroPages(pages: RunnerPage[]): ToeflPage[] {
+export function withScopeIntroPages(
+  pages: RunnerPage[],
+  options?: { alwaysSectionIntro?: boolean; partIntro?: boolean; partExampleIntro?: boolean },
+): ToeflPage[] {
+  const alwaysSectionIntro = Boolean(options?.alwaysSectionIntro);
+  const partIntro = options?.partIntro !== false;
+  const partExampleIntro = Boolean(options?.partExampleIntro);
   const result: ToeflPage[] = [];
   let sectionId = "";
   let partId = "";
@@ -143,15 +146,19 @@ export function withScopeIntroPages(pages: RunnerPage[]): ToeflPage[] {
     if (page.section.id !== sectionId) {
       sectionId = page.section.id;
       partId = "";
-      if (hasText(page.section.instructions) || hasAudio(page.section)) {
+      if (alwaysSectionIntro || hasText(page.section.instructions) || scopeHasInstructionAudio(page.section)) {
         result.push(introPage(page, "section"));
       }
     }
     const currentPart = page.part?.id ?? "";
     if (currentPart && currentPart !== partId) {
       partId = currentPart;
-      if (page.part) {
-        result.push(introPage(page, "part"));
+      if (page.part && partIntro) {
+        const wantsPartIntro = scopeHasInstructionAudio(page.part)
+          || (partExampleIntro && partExampleFilled(page.part.example));
+        if (wantsPartIntro) {
+          result.push(introPage(page, "part"));
+        }
       }
     }
     result.push(page);
@@ -167,14 +174,14 @@ export function withIntroPages(pages: RunnerPage[], examType: ExamDisplayType): 
     if (page.section.id !== sectionId) {
       sectionId = page.section.id;
       partId = "";
-      if (hasText(page.section.instructions) || hasAudio(page.section)) {
+      if (hasText(page.section.instructions) || scopeHasInstructionAudio(page.section)) {
         result.push(introPage(page, "section"));
       }
     }
     const currentPart = page.part?.id ?? "";
     if (currentPart && currentPart !== partId) {
       partId = currentPart;
-      if (page.part) {
+      if (page.part && scopeHasInstructionAudio(page.part)) {
         result.push(introPage(page, "part"));
       }
     }

@@ -175,13 +175,55 @@ public final class ContentNodes {
     }
 
     public static ArrayNode shuffled(JsonNode source, String seed) {
-        List<JsonNode> list = new ArrayList<>();
-        source.forEach(list::add);
+        List<JsonNode> list = copyList(source);
         List<JsonNode> original = List.copyOf(list);
         Collections.shuffle(list, new Random(seed.hashCode()));
         if (list.size() > 1 && list.equals(original)) {
             Collections.rotate(list, 1);
         }
+        return toArray(list);
+    }
+
+    public static ArrayNode deranged(JsonNode source, String seed, List<String> forbiddenIds) {
+        List<JsonNode> list = copyList(source);
+        if (list.size() < 2) {
+            return toArray(list);
+        }
+        Collections.shuffle(list, new Random(seed.hashCode()));
+        int rotated = 0;
+        while (idsOf(list).equals(forbiddenIds) && rotated < list.size()) {
+            Collections.rotate(list, 1);
+            rotated++;
+        }
+        for (int extra = 1; extra <= 32 && idsOf(list).equals(forbiddenIds); extra++) {
+            list = copyList(source);
+            Collections.shuffle(list, new Random((seed + ":" + extra).hashCode()));
+        }
+        if (idsOf(list).equals(forbiddenIds) && list.size() >= 2) {
+            JsonNode first = list.get(0);
+            list.set(0, list.get(1));
+            list.set(1, first);
+        }
+        return toArray(list);
+    }
+
+    private static List<JsonNode> copyList(JsonNode source) {
+        List<JsonNode> list = new ArrayList<>();
+        if (source != null && source.isArray()) {
+            source.forEach(list::add);
+        }
+        return list;
+    }
+
+    private static List<String> idsOf(List<JsonNode> list) {
+        List<String> ids = new ArrayList<>(list.size());
+        for (JsonNode node : list) {
+            ids.add(node.path("id").asText(""));
+        }
+        return ids;
+    }
+
+    private static ArrayNode toArray(List<JsonNode> list) {
         ArrayNode result = array();
         list.forEach(result::add);
         return result;

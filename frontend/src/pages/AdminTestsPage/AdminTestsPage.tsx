@@ -95,7 +95,7 @@ export function AdminTestsPage() {
                   <Table.Th w={COL.title}>Название</Table.Th>
                   <Table.Th w={COL.author}>Автор</Table.Th>
                   <Table.Th w={COL.status}>Статус</Table.Th>
-                  <Table.Th w={COL.count} ta="center">Заданий</Table.Th>
+                  <Table.Th w={COL.count} ta="center">Вопросов</Table.Th>
                   <Table.Th w={COL.datetime} ta="center">Изменён</Table.Th>
                   <Table.Th w={COL.actionWide}>Действие</Table.Th>
                 </Table.Tr>

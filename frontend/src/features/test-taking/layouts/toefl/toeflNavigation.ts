@@ -74,6 +74,7 @@ type ToeflAllowChromeNextInput = {
   listeningLocked: boolean;
   intro?: "section" | "part";
   introAudioCount: number;
+  introAudioPending?: boolean;
   groupContent: boolean;
   examAudioOn: boolean;
   earlyNextInGroup: boolean;
@@ -83,6 +84,9 @@ type ToeflAllowChromeNextInput = {
 export function toeflAllowChromeNext(input: ToeflAllowChromeNextInput): boolean {
   if (input.demoMode) {
     return true;
+  }
+  if (input.introAudioPending) {
+    return false;
   }
   if (input.intro && input.introAudioCount === 0) {
     return true;

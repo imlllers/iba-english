@@ -16,6 +16,7 @@ export type TestMetaInput = { title: string; description: string; settings: Test
 export type SectionInput = {
   title: string;
   instructions: string;
+  instructionAudioId?: string | null;
   sectionType: SectionType;
   timeLimitMinutes: number | null;
   timeLimitSeconds?: number | null;
@@ -26,6 +27,7 @@ export type SectionInput = {
 export type PartInput = {
   title: string;
   instructions: string;
+  instructionAudioId?: string | null;
   timeLimitMinutes?: number | null;
   timeLimitSeconds?: number | null;
   oneQuestionPerPage?: boolean | null;

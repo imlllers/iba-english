@@ -17,19 +17,15 @@ class PresetCatalogTest {
         PresetCatalog.ExamPreset preset = catalog.find("IELTS");
         assertNotNull(preset);
         assertEquals(true, preset.defaultSettings().get("audioAutoStart"));
-        assertEquals(4, preset.sections().size());
+        assertEquals(3, preset.sections().size());
         assertEquals("LISTENING", preset.sections().get(0).sectionType());
         assertEquals("READING", preset.sections().get(1).sectionType());
         assertEquals("WRITING", preset.sections().get(2).sectionType());
-        assertEquals("SPEAKING", preset.sections().get(3).sectionType());
         assertEquals(30, preset.sections().get(0).timeLimitMinutes());
         assertEquals(60, preset.sections().get(1).timeLimitMinutes());
         assertEquals(60, preset.sections().get(2).timeLimitMinutes());
-        assertEquals(14, preset.sections().get(3).timeLimitMinutes());
         assertTrue(preset.sections().get(0).allowBackToQuestions());
         assertTrue(preset.sections().get(0).allowBackToPart());
-        assertFalse(preset.sections().get(3).allowBackToQuestions());
-        assertFalse(preset.sections().get(3).allowBackToPart());
         assertFalse(preset.defaultSettings().containsKey("autoAdvanceOnPartTimeout"));
     }
 
@@ -39,7 +35,7 @@ class PresetCatalogTest {
         assertNotNull(preset);
         assertEquals("TOEFL iBT (2026)", preset.title());
         assertEquals("part", preset.defaultSettings().get("questionNumberScope"));
-        assertEquals("1.", preset.defaultSettings().get("questionNumberFormat"));
+        assertEquals("none", preset.defaultSettings().get("questionNumberFormat"));
         assertFalse(preset.defaultSettings().containsKey("listeningAnswerSeconds"));
         assertEquals(true, preset.defaultSettings().get("autoAdvanceOnPartTimeout"));
         assertEquals(false, preset.defaultSettings().get("pausePartTimerDuringAudio"));

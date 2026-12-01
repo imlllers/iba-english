@@ -5,6 +5,7 @@ const PATHS = {
   arrowRight: "M3 8h10M9 4l4 4-4 4",
   up: "M3.5 10 8 5.5 12.5 10",
   plus: "M8 3v10M3 8h10",
+  minus: "M3 8h10",
   close: "M4 4l8 8M12 4l-8 8",
   check: "M3.5 8.2 6.4 11.1 12.5 4.9",
   trash: "M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5",

@@ -82,10 +82,11 @@ function pushQuestions(
   perPage: boolean,
   examType: ExamDisplayType,
   groupKey?: string,
+  groupMaterialBlocks = false,
 ) {
   if (!perPage) {
-    if (examType === "TOEIC") {
-      pushQuestions(pages, cursor, section, sectionIndex, part, questions, true, examType, groupKey);
+    if (examType === "TOEIC" || examType === "IELTS") {
+      pushQuestions(pages, cursor, section, sectionIndex, part, questions, true, examType, groupKey, true);
       return;
     }
     pushPage(pages, cursor, {
@@ -101,9 +102,10 @@ function pushQuestions(
   const parts = sectionParts(section);
   const blockMap = new Map(sectionBlocks(section).map((block) => [block.id, block]));
   const seenBlocks = new Set<string>();
+  const groupByBlock = examType !== "IELTS" || groupMaterialBlocks;
   for (const question of questions) {
     const blockId = question.materialBlockId ?? null;
-    if (blockId) {
+    if (blockId && groupByBlock) {
       if (seenBlocks.has(blockId)) {
         continue;
       }
@@ -119,12 +121,13 @@ function pushQuestions(
       }, examType);
       continue;
     }
+    const block = blockId ? blockMap.get(blockId) ?? null : null;
     pushPage(pages, cursor, {
       key: `question-${question.id}`,
       section,
       sectionIndex,
       part: parts.find((item) => item.id === (question.partId ?? "")) ?? null,
-      block: null,
+      block,
       questions: [question],
     }, examType);
   }

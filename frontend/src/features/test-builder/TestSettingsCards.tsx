@@ -3,6 +3,7 @@ import {
   DISABLED_SUFFIX,
   errorExplanationsEnabled,
   QUESTION_NUMBER_FORMATS,
+  QUESTION_NUMBER_FORMAT_LABELS,
   resultDisplayEnabled,
 } from "@/entities/test/settings";
 import type {
@@ -25,7 +26,10 @@ const ERROR_EXPLANATION_WHEN_OPTIONS: { value: Exclude<ErrorExplanationMode, "of
   { value: "both", label: "Во время и после сдачи" },
 ];
 
-const NUMBER_FORMAT_OPTIONS = QUESTION_NUMBER_FORMATS.map((value) => ({ value, label: value }));
+const NUMBER_FORMAT_OPTIONS = QUESTION_NUMBER_FORMATS.map((value) => ({
+  value,
+  label: QUESTION_NUMBER_FORMAT_LABELS[value],
+}));
 
 const NUMBER_SCOPE_OPTIONS: { value: QuestionNumberScope; label: string }[] = [
   { value: "test", label: "Сквозная" },
@@ -48,7 +52,6 @@ export function TestSettingsCards({
   const showExplanations = explanationsOn && explanationMode !== "off";
   const explanationWhen: Exclude<ErrorExplanationMode, "off"> =
     explanationMode === "during" || explanationMode === "both" ? explanationMode : "after";
-  const hideNumbering = settings.examType === "TOEFL";
   return (
     <>
       <SettingsCard>
@@ -216,24 +219,20 @@ export function TestSettingsCards({
             checked={settings.requireParticipantEmail}
             onChange={(checked) => onChange({ requireParticipantEmail: checked })}
           />
-          {hideNumbering ? null : (
-            <>
-              <Select
-                label="Формат номера вопроса"
-                withAsterisk
-                value={settings.questionNumberFormat ?? "1"}
-                options={NUMBER_FORMAT_OPTIONS}
-                onChange={(value) => onChange({ questionNumberFormat: (value as QuestionNumberFormat) || "1" })}
-              />
-              <Select
-                label="Нумерация вопросов"
-                withAsterisk
-                value={settings.questionNumberScope ?? "test"}
-                options={NUMBER_SCOPE_OPTIONS}
-                onChange={(value) => onChange({ questionNumberScope: (value as QuestionNumberScope) || "test" })}
-              />
-            </>
-          )}
+          <Select
+            label="Формат номера вопроса"
+            withAsterisk
+            value={settings.questionNumberFormat ?? "1"}
+            options={NUMBER_FORMAT_OPTIONS}
+            onChange={(value) => onChange({ questionNumberFormat: (value as QuestionNumberFormat) || "1" })}
+          />
+          <Select
+            label="Нумерация вопросов"
+            withAsterisk
+            value={settings.questionNumberScope ?? "test"}
+            options={NUMBER_SCOPE_OPTIONS}
+            onChange={(value) => onChange({ questionNumberScope: (value as QuestionNumberScope) || "test" })}
+          />
         </Stack>
       </SettingsCard>
     </>

@@ -32,6 +32,9 @@ type ContentFeedEditorProps = {
   promptRequired?: boolean;
   beforeItems?: ReactNode;
   addActions?: ReactNode;
+  allowedKinds?: ContentKind[];
+  addToolbarAfterBefore?: boolean;
+  afterItems?: ReactNode;
 };
 
 export function ContentFeedEditor({
@@ -43,6 +46,9 @@ export function ContentFeedEditor({
   promptRequired = true,
   beforeItems,
   addActions,
+  allowedKinds = KINDS,
+  addToolbarAfterBefore = false,
+  afterItems,
 }: ContentFeedEditorProps) {
   const media = useMedia();
   const [picking, setPicking] = useState<ContentItem | null>(null);
@@ -56,12 +62,24 @@ export function ContentFeedEditor({
     onChange([...items, createItem(kind)]);
   };
 
+  const addToolbar = (
+    <Group gap="md" wrap="wrap">
+      {allowedKinds.map((kind) => (
+        <Button key={kind} variant="subtle" size="compact-sm" leftSection={<Icon name="plus" />} onClick={() => add(kind)}>
+          {CONTENT_LABELS[kind]}
+        </Button>
+      ))}
+      {addActions}
+    </Group>
+  );
+
   return (
     <Stack gap="md" component="section" aria-label={title || "Контент"}>
       {title ? (
         titleSize === "lg" ? <SettingsSectionTitle>{title}</SettingsSectionTitle> : <Text size={titleSize} fw={600}>{title}</Text>
       ) : null}
       {beforeItems}
+      {addToolbarAfterBefore ? addToolbar : null}
       {items.map((item) => (
         <Stack key={item.id} gap="xs">
           <Group justify="space-between" gap="md" wrap="nowrap">
@@ -130,14 +148,8 @@ export function ContentFeedEditor({
           )}
         </Stack>
       ))}
-      <Group gap="md" wrap="wrap">
-        {KINDS.map((kind) => (
-          <Button key={kind} variant="subtle" size="compact-sm" leftSection={<Icon name="plus" />} onClick={() => add(kind)}>
-            {CONTENT_LABELS[kind]}
-          </Button>
-        ))}
-        {addActions}
-      </Group>
+      {afterItems}
+      {addToolbarAfterBefore ? null : addToolbar}
       <MediaPicker
         open={picking !== null}
         kind={picking?.kind === "text" || !picking ? "audio" : picking.kind}

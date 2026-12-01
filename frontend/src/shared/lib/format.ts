@@ -71,6 +71,79 @@ export function letter(index: number) {
   return String.fromCharCode(65 + (index % 26));
 }
 
+export type OptionLabelStyle = "roman" | "upper" | "lower" | "arabic" | "none";
+
+const ROMAN_PAIRS: Array<[number, string]> = [
+  [1000, "m"],
+  [900, "cm"],
+  [500, "d"],
+  [400, "cd"],
+  [100, "c"],
+  [90, "xc"],
+  [50, "l"],
+  [40, "xl"],
+  [10, "x"],
+  [9, "ix"],
+  [5, "v"],
+  [4, "iv"],
+  [1, "i"],
+];
+
+function roman(value: number) {
+  let n = Math.max(1, value);
+  let out = "";
+  for (const [weight, symbol] of ROMAN_PAIRS) {
+    while (n >= weight) {
+      out += symbol;
+      n -= weight;
+    }
+  }
+  return out;
+}
+
+export function matchingOptionLabelStyle(style?: OptionLabelStyle | null): OptionLabelStyle {
+  return style ?? "upper";
+}
+
+export function optionLabel(index: number, style?: OptionLabelStyle | null): string {
+  const resolved = matchingOptionLabelStyle(style);
+  if (resolved === "none") {
+    return "";
+  }
+  if (resolved === "roman") {
+    return roman(index + 1);
+  }
+  if (resolved === "lower") {
+    return String.fromCharCode(97 + (index % 26));
+  }
+  if (resolved === "arabic") {
+    return String(index + 1);
+  }
+  return letter(index);
+}
+
+export function matchingOptionChoiceLabel(choiceIndex: number, choiceText: string, style?: OptionLabelStyle | null): string {
+  const text = choiceText.trim();
+  const resolved = matchingOptionLabelStyle(style);
+  if (resolved === "none") {
+    return text || "–";
+  }
+  const marker = optionLabel(choiceIndex, resolved);
+  return text ? `${marker} – ${text}` : marker;
+}
+
+export function matchingAnswerKeyChoiceLabel(
+  choiceIndex: number,
+  choiceText: string | undefined,
+  style?: OptionLabelStyle | null,
+): string {
+  const resolved = matchingOptionLabelStyle(style);
+  if (resolved === "none") {
+    return choiceText?.trim() ?? "";
+  }
+  return optionLabel(choiceIndex, resolved);
+}
+
 export function toLocalInput(value: string | null | undefined) {
   if (!value) {
     return "";

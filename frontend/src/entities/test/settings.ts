@@ -8,6 +8,7 @@ import type {
 import { normalizeResultDetail } from "./resultDisplay";
 
 export const QUESTION_NUMBER_FORMATS: QuestionNumberFormat[] = [
+  "none",
   "1",
   "1.",
   "1)",
@@ -15,6 +16,16 @@ export const QUESTION_NUMBER_FORMATS: QuestionNumberFormat[] = [
   "Q1",
   "Question 1",
 ];
+
+export const QUESTION_NUMBER_FORMAT_LABELS: Record<QuestionNumberFormat, string> = {
+  none: "Без нумерации",
+  "1": "1",
+  "1.": "1.",
+  "1)": "1)",
+  "(1)": "(1)",
+  Q1: "Q1",
+  "Question 1": "Question 1",
+};
 
 export const QUESTION_NUMBER_SCOPES: QuestionNumberScope[] = ["test", "section", "part"];
 
@@ -34,20 +45,38 @@ export function normalizeQuestionNumberFormat(raw: unknown): QuestionNumberForma
     : "1";
 }
 
-function defaultQuestionNumberFormat(
+export function defaultQuestionNumberFormat(
   raw: unknown,
   examType: ExamDisplayType,
 ): QuestionNumberFormat {
   if (raw !== undefined && raw !== null && String(raw).trim() !== "") {
     return normalizeQuestionNumberFormat(raw);
   }
-  return examType === "TOEFL" ? "1." : "1";
+  return examType === "TOEFL" ? "none" : "1";
 }
 
 export function normalizeQuestionNumberScope(raw: unknown): QuestionNumberScope {
   return QUESTION_NUMBER_SCOPES.includes(raw as QuestionNumberScope)
     ? (raw as QuestionNumberScope)
     : "test";
+}
+
+function defaultQuestionNumberScope(
+  raw: unknown,
+  examType: ExamDisplayType,
+  examPreset?: string | null,
+  scoreScale?: TestSettings["scoreScale"],
+): QuestionNumberScope {
+  if (raw !== undefined && raw !== null && String(raw).trim() !== "") {
+    return normalizeQuestionNumberScope(raw);
+  }
+  if (examType === "TOEFL") {
+    return "part";
+  }
+  const toeicSw = examPreset === "TOEIC_SW"
+    || scoreScale?.sourceId === "toeic_sw"
+    || scoreScale?.scale?.id === "toeic_sw";
+  return toeicSw ? "section" : "test";
 }
 
 export const ACCESS_DATES_ENABLED = false;
@@ -126,13 +155,12 @@ export function normalizeTestSettings(
   const focus = source.focusLossMaxWarnings;
   const attempts = source.maxAttempts;
   const examType = normalizeExamDisplayType(source.examType, examPreset);
-  const toeicSwScale = source.scoreScale?.sourceId === "toeic_sw"
-    || source.scoreScale?.scale?.id === "toeic_sw";
-  const questionNumberScope = examType === "TOEFL"
-    ? "part"
-    : examPreset === "TOEIC_SW" || toeicSwScale
-      ? "section"
-      : normalizeQuestionNumberScope(source.questionNumberScope);
+  const questionNumberScope = defaultQuestionNumberScope(
+    source.questionNumberScope,
+    examType,
+    examPreset,
+    source.scoreScale,
+  );
   return {
     requireParticipantName: true,
     requireParticipantEmail: source.requireParticipantEmail !== false,

@@ -429,6 +429,33 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void nestedMediaFolderCanBeDeleted() throws Exception {
+        JsonNode outer = read(mvc.perform(json(post("/api/teacher/media/folders"), teacher, "{\"name\":\"outer\"}"))
+                .andExpect(status().isOk()).andReturn());
+        String outerId = outer.path("id").asText();
+        JsonNode inner = read(mvc.perform(json(post("/api/teacher/media/folders"), teacher,
+                        "{\"name\":\"inner\",\"parentId\":\"" + outerId + "\"}"))
+                .andExpect(status().isOk()).andReturn());
+        String innerId = inner.path("id").asText();
+
+        mvc.perform(delete("/api/teacher/media/folders/" + outerId).session(teacher).with(csrf())).andExpect(status().isNoContent());
+
+        JsonNode rootList = read(mvc.perform(get("/api/teacher/media").session(teacher)).andExpect(status().isOk()).andReturn());
+        boolean innerAtRoot = false;
+        boolean outerStillThere = false;
+        for (JsonNode node : rootList.path("folders")) {
+            if (innerId.equals(node.path("id").asText())) {
+                innerAtRoot = true;
+            }
+            if (outerId.equals(node.path("id").asText())) {
+                outerStillThere = true;
+            }
+        }
+        assertTrue(innerAtRoot);
+        assertFalse(outerStillThere);
+    }
+
+    @Test
     void fakeFilesAreRejected() throws Exception {
         MockMultipartFile image = new MockMultipartFile("file", "photo.png", "image/png", "hello".getBytes());
         mvc.perform(multipart("/api/teacher/media").file(image).session(teacher).with(csrf())).andExpect(status().isBadRequest());

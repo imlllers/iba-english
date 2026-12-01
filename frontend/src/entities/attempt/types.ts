@@ -65,6 +65,7 @@ export type AttemptDetail = AttemptSummary & {
   answers: ReviewedAnswer[];
   scaleResult?: ScaleResult | null;
   examType?: ExamDisplayType;
+  questionNumberFormat?: string;
 };
 
 export type ParticipantExplanationItem = {

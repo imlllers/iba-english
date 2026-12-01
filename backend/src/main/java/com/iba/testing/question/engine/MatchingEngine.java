@@ -1,7 +1,6 @@
 package com.iba.testing.question.engine;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.iba.testing.question.Question;
 import org.springframework.stereotype.Component;
@@ -17,10 +16,11 @@ import static com.iba.testing.question.engine.ContentNodes.items;
 import static com.iba.testing.question.engine.ContentNodes.object;
 import static com.iba.testing.question.engine.ContentNodes.paragraph;
 import static com.iba.testing.question.engine.ContentNodes.setInstructions;
-import static com.iba.testing.question.engine.ContentNodes.shuffled;
 
 @Component
 public class MatchingEngine implements QuestionEngine {
+
+    private static final Set<String> OPTION_LABEL_STYLES = Set.of("roman", "upper", "lower", "arabic", "none");
 
     @Override
     public Engine engine() {
@@ -35,6 +35,7 @@ public class MatchingEngine implements QuestionEngine {
         options.set("left", items());
         options.set("right", items());
         options.put("allowReuse", false);
+        options.put("optionLabelStyle", "upper");
         question.setOptions(options);
         ObjectNode key = object();
         key.putObject("pairs");
@@ -59,6 +60,7 @@ public class MatchingEngine implements QuestionEngine {
         options.set("right", items(item(r1, "able to be trusted"), item(r2, "happy to give more than expected"),
                 item(r3, "eager to learn about something"), item(id(), "very tired")));
         options.put("allowReuse", false);
+        options.put("optionLabelStyle", "upper");
         key.set("pairs", object().put(l1, r1).put(l2, r2).put(l3, r3));
         question.setOptions(options);
         question.setAnswerKey(key);
@@ -70,6 +72,10 @@ public class MatchingEngine implements QuestionEngine {
         check.object(draft.options(), "options");
         check.text(draft.options().get("leftTitle"), "options", "Заголовок колонки");
         check.text(draft.options().get("rightTitle"), "options", "Заголовок колонки");
+        JsonNode labelStyle = draft.options().get("optionLabelStyle");
+        check.shape(labelStyle == null || labelStyle.isNull()
+                        || (labelStyle.isTextual() && OPTION_LABEL_STYLES.contains(labelStyle.asText())),
+                "options", "Некорректный формат обозначений вариантов");
         Set<String> left = check.items(draft.options().path("left"), "options", "Левая колонка", 1);
         Set<String> right = check.items(draft.options().path("right"), "options", "Правая колонка", 1);
         for (JsonNode item : draft.options().path("left")) {
@@ -115,14 +121,6 @@ public class MatchingEngine implements QuestionEngine {
             return GradeOutcome.auto(correct == left.size() && correct > 0 ? max : BigDecimal.ZERO, max);
         }
         return GradeOutcome.auto(AnswerTexts.times(each, correct), max);
-    }
-
-    @Override
-    public void sanitize(ObjectNode publicQuestion) {
-        if (publicQuestion.get("options") instanceof ObjectNode options && options.path("right").isArray()) {
-            ArrayNode right = shuffled(options.path("right"), publicQuestion.path("id").asText());
-            options.set("right", right);
-        }
     }
 
     private void titles(ObjectNode options, String left, String right) {

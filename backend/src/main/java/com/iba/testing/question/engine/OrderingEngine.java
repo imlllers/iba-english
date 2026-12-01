@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 
 import static com.iba.testing.question.engine.ContentNodes.array;
+import static com.iba.testing.question.engine.ContentNodes.deranged;
 import static com.iba.testing.question.engine.ContentNodes.doc;
 import static com.iba.testing.question.engine.ContentNodes.id;
 import static com.iba.testing.question.engine.ContentNodes.item;
@@ -141,7 +142,11 @@ public class OrderingEngine implements QuestionEngine {
             return;
         }
         if (options.path("items").isArray()) {
-            options.set("items", shuffled(options.path("items"), publicQuestion.path("id").asText()));
+            List<String> forbidden = values(publicQuestion.path("answerKey").path("order"));
+            if (forbidden.isEmpty()) {
+                options.path("items").forEach(item -> forbidden.add(item.path("id").asText("")));
+            }
+            options.set("items", deranged(options.path("items"), publicQuestion.path("id").asText(), forbidden));
         }
         if (options.path("distractors").isArray()) {
             options.set("distractors", shuffled(options.path("distractors"), publicQuestion.path("id").asText() + "-d"));

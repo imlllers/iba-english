@@ -2,11 +2,11 @@ import { Box, Stack, TextInput } from "@mantine/core";
 import { useRef, useState, type KeyboardEvent } from "react";
 import type { Doc, DocNode, InlineOptions } from "@/entities/question/types";
 import { Select } from "@/shared/ui/Select";
-import { blankKinds, blankIds } from "../../content";
+import { blankIds, blankIdsInBlock, blankKinds } from "../../content";
 import { formatQuestionNumber } from "../../numbering";
 import type { GapAdjacentAffix } from "../../prompt/gapAdjacentInlines";
 import { PromptView } from "../../prompt/PromptView";
-import { gapInputStyles, gapNumberStyle, gapSelectStyles } from "../gapStyles";
+import { answerSelectLayout, gapInputStyles, gapNumberStyle } from "../gapStyles";
 import type { PlayerProps } from "../types";
 import { inlineDropdownChoiceItems } from "./sharedDropdownChoices";
 
@@ -210,27 +210,33 @@ export function InlinePlayer({
   const renderBlank = (id: string, index: number, affixes?: GapAdjacentAffix) => {
     const number = startNumber + (sentenceMode ? Math.max(0, order.indexOf(id)) : index);
     const kind = kinds.get(id) ?? "gap";
-    const showNumber = !sentenceMode && !hideBlankNumbers;
     const label = formatQuestionNumber(number, numberFormat);
+    const showNumber = !sentenceMode && !hideBlankNumbers && Boolean(label);
     const before = affixes?.before ?? "";
     const after = affixes?.after ?? "";
 
     if (kind === "dropdown") {
+      const dropdownChoices = inlineDropdownChoiceItems(options, id);
+      const dropdownOptions = [
+        { value: "", label: "–" },
+        ...dropdownChoices.map((choice) => ({ value: choice.id, label: choice.text })),
+      ];
+      const dropdownLabels = dropdownOptions.map((option) => option.label);
+      const selectedLabel = dropdownOptions.find((option) => option.value === (blanks[id] ?? ""))?.label ?? "–";
+      const widthLabels = [...dropdownLabels, selectedLabel];
+      const selectLayout = answerSelectLayout(widthLabels);
       return (
         <span data-gap-blank={id} style={blankWrapStyle}>
           {showNumber ? <span style={gapNumberStyle} aria-hidden>{label}</span> : null}
           {before ? <span>{before}</span> : null}
           <Select
             size="sm"
-            styles={gapSelectStyles}
+            {...selectLayout}
             ariaLabel={`Question ${number}`}
             value={blanks[id] ?? ""}
             disabled={readOnly}
             onChange={(next) => set(id, next)}
-            options={[
-              { value: "", label: "–" },
-              ...inlineDropdownChoiceItems(options, id).map((choice) => ({ value: choice.id, label: choice.text })),
-            ]}
+            options={dropdownOptions}
           />
           {after ? <span>{after}</span> : null}
         </span>
@@ -311,31 +317,48 @@ export function InlinePlayer({
 
   if (sentenceMode) {
     const blocks = (question.promptContent?.content ?? []).filter((node) => node.type !== "hardBreak");
+    let blankSlot = 0;
     return (
       <Stack gap="sm" ref={rootRef}>
         {blocks.map((node, index) => {
-          const number = startNumber + index;
+          const blanksInBlock = blankIdsInBlock(node as DocNode);
+          if (blanksInBlock.length === 0) {
+            return (
+              <Box key={index} style={{ lineHeight: 2.1 }}>
+                <PromptView
+                  doc={{ type: "doc", content: [node as DocNode] } as Doc}
+                  startNumber={startNumber}
+                  renderBlank={renderBlank}
+                />
+              </Box>
+            );
+          }
+          const number = startNumber + blankSlot;
+          blankSlot += blanksInBlock.length;
+          const sentenceLabel = formatQuestionNumber(number, numberFormat);
           return (
             <Box
               key={index}
               style={{
                 display: "flex",
-                gap: "0.5rem",
+                gap: sentenceLabel ? "0.5rem" : 0,
                 alignItems: "baseline",
                 lineHeight: 2.1,
               }}
             >
-              <span
-                style={{
-                  flex: "none",
-                  whiteSpace: "nowrap",
-                  fontSize: "inherit",
-                  lineHeight: "inherit",
-                  fontWeight: 700,
-                }}
-              >
-                {formatQuestionNumber(number, numberFormat)}
-              </span>
+              {sentenceLabel ? (
+                <span
+                  style={{
+                    flex: "none",
+                    whiteSpace: "nowrap",
+                    fontSize: "inherit",
+                    lineHeight: "inherit",
+                    fontWeight: 700,
+                  }}
+                >
+                  {sentenceLabel}
+                </span>
+              ) : null}
               <Box style={{ flex: 1, minWidth: 0 }}>
                 <PromptView
                   doc={{ type: "doc", content: [node as DocNode] } as Doc}

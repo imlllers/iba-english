@@ -4,17 +4,20 @@ import type { ContentItem, Doc } from "@/entities/question/types";
 import type { ExamDisplayType, Section } from "@/entities/test/types";
 import { ContentFeedEditor } from "@/features/question-types/content/ContentFeedEditor";
 import { scopeItems } from "@/features/question-types/content/contentItems";
+import { anyPartHasContentBedAudio } from "@/features/question-types/content/scopeContentAudio";
 import { serializeInstructionDoc, toInstructionDoc } from "@/features/question-types/content/instructionDoc";
 import { InstructionsField } from "@/features/question-types/widgets/InstructionsField";
 import type { SectionInput } from "@/features/tests/testsApi";
 import { errorMessage } from "@/shared/api/client";
 import { Icon } from "@/shared/ui/Icon";
 import { Switch } from "@/shared/ui/Switch";
+import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { SettingsSectionTitle } from "@/shared/ui/SettingsSectionTitle";
 import { MaterialLivePreview } from "./MaterialLivePreview";
 
 type SectionFormProps = {
   section: Section;
+  sectionParts?: Section["parts"];
   total: number;
   examType?: ExamDisplayType;
   defaultAllowBackToQuestions?: boolean;
@@ -31,6 +34,7 @@ function resolved(override: boolean | null | undefined, fallback: boolean) {
 
 export function SectionForm({
   section,
+  sectionParts = [],
   total,
   examType = "CUSTOM",
   defaultAllowBackToQuestions = true,
@@ -42,7 +46,9 @@ export function SectionForm({
 }: SectionFormProps) {
   const [title, setTitle] = useState(section.title);
   const [instructions, setInstructions] = useState<Doc>(() => toInstructionDoc(section.instructions));
+  const [instructionAudioId, setInstructionAudioId] = useState<string | null>(() => section.instructionAudioId ?? null);
   const [items, setItems] = useState<ContentItem[]>(() => scopeItems(section));
+  const partHasContentAudio = anyPartHasContentBedAudio(sectionParts);
   const [allowBackToQuestions, setAllowBackToQuestions] = useState(() =>
     resolved(section.allowBackToQuestions, defaultAllowBackToQuestions),
   );
@@ -57,6 +63,7 @@ export function SectionForm({
   useEffect(() => {
     setTitle(section.title);
     setInstructions(toInstructionDoc(section.instructions));
+    setInstructionAudioId(section.instructionAudioId ?? null);
     setItems(scopeItems(section));
     setAllowBackToQuestions(resolved(section.allowBackToQuestions, defaultAllowBackToQuestions));
     setAllowBackToPart(resolved(section.allowBackToPart, defaultAllowBackToPart));
@@ -71,18 +78,21 @@ export function SectionForm({
   const persist = (patch: Partial<{
     title: string;
     instructions: Doc;
+    instructionAudioId: string | null;
     items: ContentItem[];
     allowBackToQuestions: boolean;
     allowBackToPart: boolean;
   }>) => {
     const nextTitle = patch.title ?? title;
     const nextInstructions = patch.instructions ?? instructions;
+    const nextInstructionAudio = patch.instructionAudioId !== undefined ? patch.instructionAudioId : instructionAudioId;
     const nextItems = patch.items ?? items;
     const nextAllowQ = patch.allowBackToQuestions ?? allowBackToQuestions;
     const nextAllowP = patch.allowBackToPart ?? allowBackToPart;
     const next: SectionInput = {
       title: nextTitle,
       instructions: serializeInstructionDoc(nextInstructions),
+      instructionAudioId: nextInstructionAudio,
       sectionType: section.sectionType,
       timeLimitMinutes: section.timeLimitMinutes,
       timeLimitSeconds: section.timeLimitSeconds ?? null,
@@ -165,6 +175,11 @@ export function SectionForm({
             <InstructionsField
               label="Инструкция к секции"
               value={instructions}
+              instructionAudioId={instructionAudioId}
+              onInstructionAudioChange={(next) => {
+                setInstructionAudioId(next);
+                persist({ instructionAudioId: next });
+              }}
               onChange={(doc) => {
                 setInstructions(doc);
                 persist({ instructions: doc });
@@ -175,11 +190,21 @@ export function SectionForm({
             title="Контент к секции"
             titleSize="lg"
             items={items}
+            allowedKinds={partHasContentAudio ? ["text", "video", "image"] : undefined}
             onChange={(next) => {
               setItems(next);
               persist({ items: next });
             }}
           />
+          {partHasContentAudio ? (
+            <SettingsHint>
+              Аудио в контенте секции недоступно, пока у частей этой секции уже есть аудио в контенте
+            </SettingsHint>
+          ) : (
+            <SettingsHint>
+              Аудио в ленте – фон на всю секцию: старт при входе, доигрывает при переходах между страницами
+            </SettingsHint>
+          )}
         </Stack>
       </Card>
       <MaterialLivePreview

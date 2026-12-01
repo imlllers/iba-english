@@ -13,6 +13,7 @@ import com.iba.testing.test.PartTiming;
 import com.iba.testing.test.SectionTiming;
 import com.iba.testing.question.engine.GradeOutcome;
 import com.iba.testing.question.engine.QuestionEngines;
+import com.iba.testing.question.engine.QuestionSlots;
 import com.iba.testing.test.ExamTest;
 import com.iba.testing.test.ExamTestRepository;
 import com.iba.testing.test.TestStatus;
@@ -714,7 +715,7 @@ public class PublicAttemptService {
                     lastBoundary = boundary;
                 }
                 UUID questionId = UUID.fromString(question.path("id").asText());
-                int slots = Math.max(1, questionSlotHint(question, examType));
+                int slots = Math.max(1, QuestionSlots.count(question, examType));
                 Answer answer = answers.findByAttemptAndQuestionId(attempt, questionId).orElse(null);
                 ObjectNode item = items.addObject();
                 item.put("questionId", questionId.toString());
@@ -750,44 +751,6 @@ public class PublicAttemptService {
             return "section:" + section.path("id").asText();
         }
         return "test";
-    }
-
-    private int questionSlotHint(JsonNode question, String examType) {
-        JsonNode blanks = question.path("answerKey").path("blanks");
-        if (blanks.isObject() && blanks.size() > 0) {
-            return blanks.size();
-        }
-        JsonNode errors = question.path("answerKey").path("errors");
-        if (errors.isObject() && errors.size() > 0) {
-            return errors.size();
-        }
-        JsonNode answers = question.path("answerKey").path("answers");
-        if (answers.isObject() && answers.size() > 0) {
-            return answers.size();
-        }
-        boolean multiSelect = "MULTIPLE_SELECT".equals(question.path("type").asText(""));
-        boolean ieltsMulti = multiSelect && "IELTS".equals(examType);
-        JsonNode correctIds = question.path("answerKey").path("correctOptionIds");
-        if (correctIds.isArray() && correctIds.size() > 0) {
-            return ieltsMulti ? correctIds.size() : (multiSelect ? 1 : correctIds.size());
-        }
-        int selectCount = question.path("settings").path("selectCount").asInt(0);
-        if (selectCount > 0) {
-            return ieltsMulti ? selectCount : (multiSelect ? 1 : selectCount);
-        }
-        JsonNode left = question.path("options").path("left");
-        if (left.isArray() && left.size() > 0) {
-            return left.size();
-        }
-        JsonNode statements = question.path("options").path("statements");
-        if (statements.isArray() && statements.size() > 0) {
-            return statements.size();
-        }
-        int points = question.path("scoringConfig").path("points").asInt(0);
-        if (multiSelect && points > 1) {
-            return ieltsMulti ? points : 1;
-        }
-        return 1;
     }
 
     private TestAttempt requireOpenAttempt(String attemptToken) {

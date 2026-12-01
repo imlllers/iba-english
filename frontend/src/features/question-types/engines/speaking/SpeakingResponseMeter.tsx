@@ -10,7 +10,7 @@ type SpeakingResponseMeterProps = {
   remainingSeconds: number;
   totalSeconds: number;
   label?: string;
-  icon?: "mic" | "book";
+  icon?: "mic" | "book" | "volume";
 };
 
 export function SpeakingResponseMeter({

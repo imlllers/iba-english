@@ -9,7 +9,7 @@ export type ResultDetail = "score_only" | "sections_only" | "score_and_scale";
 
 export type ErrorExplanationMode = "off" | "during" | "after" | "both";
 
-export type QuestionNumberFormat = "1" | "1." | "1)" | "(1)" | "Q1" | "Question 1";
+export type QuestionNumberFormat = "none" | "1" | "1." | "1)" | "(1)" | "Q1" | "Question 1";
 
 export type QuestionNumberScope = "test" | "section" | "part";
 
@@ -66,6 +66,7 @@ export type SectionPart = {
   id: string;
   title: string;
   instructions: string;
+  instructionAudioId?: string | null;
   items?: ContentItem[];
   example?: PartExample | null;
   timeLimitMinutes?: number | null;
@@ -91,6 +92,7 @@ export type Section = {
   id: string;
   title: string;
   instructions: string;
+  instructionAudioId?: string | null;
   items?: ContentItem[];
   orderIndex: number;
   sectionType: SectionType;

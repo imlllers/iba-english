@@ -1,5 +1,5 @@
 import { Box, Stack, Text } from "@mantine/core";
-import type { AnswerData, PublicQuestion } from "@/entities/question/types";
+import type { AnswerData, MatchingOptions, PublicQuestion } from "@/entities/question/types";
 import type { ExamDisplayType, QuestionNumberFormat } from "@/entities/test/types";
 import { ENGINES } from "./engines";
 import { ContentFeedView, type ExamAudioBinding } from "./content/ContentFeedView";
@@ -7,9 +7,10 @@ import { contentItemFilled, questionItems, promptItemId } from "./content/conten
 import { instructionHasContent, toInstructionDoc } from "./content/instructionDoc";
 import { docIsOnlyTable, docWithoutTables, docWithTablesOnly, passageFrameStyle } from "./content/passageFrame";
 import { useMedia } from "./media/MediaContext";
-import { ownQuestionsHeading, questionSlotCount } from "./numbering";
+import { ownQuestionsHeading, questionNumbersVisible, questionSlotCount } from "./numbering";
 import { PromptView } from "./prompt/PromptView";
 import { questionHasTaskVideo } from "@/features/test-taking/layouts/toefl/questionTaskVideo";
+import { RunnerScrollPane } from "@/features/test-taking/RunnerScrollPane";
 import { engineOf } from "./registry";
 
 type QuestionPlayerProps = {
@@ -56,7 +57,7 @@ export function QuestionPlayer({
   numberFormat = "1",
   examType = "CUSTOM",
   examAudio,
-  hideQuestionsHeading = examType === "TOEFL" || examType === "TOEIC",
+  hideQuestionsHeading = false,
   hideAnswer = false,
   hideBlankNumbers = examType === "TOEFL",
   parenLetters = examType === "TOEFL" || examType === "TOEIC",
@@ -79,8 +80,12 @@ export function QuestionPlayer({
   toeicGroupPane = false,
   questionBlockHeading,
 }: QuestionPlayerProps) {
-  const ui = ENGINES[engineOf(question.type)];
+  const engine = engineOf(question.type);
+  const ui = ENGINES[engine];
   const Player = ui.Player;
+  const isMatching = engine === "MATCHING";
+  const matchingOpts = isMatching ? (question.options as MatchingOptions) : null;
+  const matchingLeftTitle = matchingOpts?.leftTitle?.trim() ?? "";
   const media = useMedia();
   const items = questionItems(question);
   const instructions = toInstructionDoc(question.settings.instructions);
@@ -104,8 +109,10 @@ export function QuestionPlayer({
     && !speakingQuestion
     && hasVisualTaskMedia;
   const toeicWritingVisualSplit = toeicPictureTaskStack && writtenQuestion;
+  const showQuestionNumbers = questionNumbersVisible(numberFormat);
   const hideSideKicker =
-    examType === "TOEFL"
+    !showQuestionNumbers
+    || (examType === "IELTS" && writtenQuestion)
     || stackedSpeakingTask
     || toeicTaskWithBlockHeading
     || plainPrompt
@@ -113,7 +120,8 @@ export function QuestionPlayer({
     || multiSelectRange
     || question.type === "MATCHING"
     || question.type === "SENTENCE_GAPS";
-  const questionsHeading = hideQuestionsHeading ? null : ownQuestionsHeading(question, startNumber, examType);
+  const suppressQuestionsHeading = hideQuestionsHeading || !showQuestionNumbers;
+  const questionsHeading = suppressQuestionsHeading ? null : ownQuestionsHeading(question, startNumber, examType);
   const kickerLabel = `${kicker}${question.required ? "" : " · optional"}`;
   const kickerNode = (
     <span id={`q-${question.id}`} className="question-kicker">
@@ -196,10 +204,39 @@ export function QuestionPlayer({
   const suppressQuestionInstructions = toeicWrittenStimulusSplit
     && Boolean(toeicWrittenTaskDirectionsDoc)
     && instructionHasContent(instructions);
-  const toeicWrittenPromptAboveAnswer = toeicCenteredTask && writtenQuestion && showPromptText && !toeicWrittenStimulusSplit;
-  const stimulusFeedItems = toeicWrittenPromptAboveAnswer
+  const writtenPromptAboveAnswer = writtenQuestion && showPromptText && !toeicWrittenStimulusSplit
+    && (examType === "TOEFL" || toeicCenteredTask);
+  const stimulusFeedItems = writtenPromptAboveAnswer
     ? gatedBodyItems.filter((item) => item.id !== promptTextItemId)
     : gatedBodyItems;
+  const writtenStimulusFeedItems = writtenQuestion
+    ? gatedBodyItems.filter((item) => item.id !== promptTextItemId)
+    : stimulusFeedItems;
+  const writtenAnswerSplit = writtenQuestion
+    && examType !== "TOEFL"
+    && !teacherReview
+    && !hideAnswer
+    && !listeningContentGate
+    && !toeicWritingVisualSplit
+    && !taskVisualSplit
+    && !toeicWrittenStimulusSplit;
+  const writtenSplitGrid = {
+    display: "grid",
+    gridTemplateColumns: "var(--runner-ielts-split-columns, minmax(0, 1fr) minmax(0, 1fr))",
+    gap: "var(--runner-toeic-column-gap)",
+    alignItems: "stretch",
+    flex: 1,
+    minHeight: 0,
+    width: "100%",
+    height: "100%",
+    overflow: "hidden",
+  } as const;
+  const writtenScrollPaneStyle = {
+    minHeight: 0,
+    height: "100%",
+    alignSelf: "stretch",
+    overflow: "hidden",
+  } as const;
   const toeicWritingSplitGrid = {
     display: "grid",
     gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
@@ -233,6 +270,19 @@ export function QuestionPlayer({
       </Box>
     )
   ) : null);
+  const hideBlankNumbersForPlayer = (() => {
+    if (question.type !== "GAPPED_TEXT") {
+      return hideBlankNumbers;
+    }
+    if (examType === "IELTS") {
+      return false;
+    }
+    if (examType === "TOEFL" || examType === "TOEIC") {
+      return true;
+    }
+    return hideBlankNumbers;
+  })();
+
   const contentFeed = (feedItems: typeof items) => (
     <ContentFeedView
       items={feedItems}
@@ -256,12 +306,15 @@ export function QuestionPlayer({
       startNumber={startNumber}
       numberFormat={numberFormat}
       examType={examType}
-      hideBlankNumbers={hideBlankNumbers}
+      hideBlankNumbers={hideBlankNumbersForPlayer}
       parenLetters={parenLetters}
       hideWordCount={hideWordCount}
       showWordCountToggle={showWordCountToggle}
       onToggleWordCount={onToggleWordCount}
       demoMode={demoMode}
+      hideLeftTitle={isMatching}
+      {...(isMatching ? { showBank: false, showStatements: true } : {})}
+      {...(writtenAnswerSplit ? { answerPaneSplit: true } : {})}
       {...(engineOf(question.type) === "SPEAKING" ? {
         autoFlow: speakingAutoFlow,
         speakingPreviewStatic,
@@ -295,7 +348,7 @@ export function QuestionPlayer({
   const answerNode = hideAnswer || listeningContentGate ? null : hideSideKicker ? (
     <>
       <Text id={`q-${question.id}`} className="sr-only">{kickerLabel}</Text>
-      {toeicWrittenAnswerStack ?? (toeicWrittenPromptAboveAnswer ? (
+      {toeicWrittenAnswerStack ?? (writtenPromptAboveAnswer ? (
         <Stack gap="calc(var(--mantine-spacing-md) / 2)" w="100%">
           <Box className="question-prompt-row">
             <PromptView doc={question.promptContent} />
@@ -319,7 +372,33 @@ export function QuestionPlayer({
       <Box className="question-side__body">{player}</Box>
     </Box>
   );
-  const taskBody = (
+  const matchingBankNode = isMatching && !teacherReview ? (
+    <Player
+      question={question}
+      answer={answer ?? {}}
+      onAnswer={onAnswer ?? (() => undefined)}
+      readOnly={readOnly || !onAnswer}
+      startNumber={startNumber}
+      numberFormat={numberFormat}
+      examType={examType}
+      hideBlankNumbers={hideBlankNumbersForPlayer}
+      parenLetters={parenLetters}
+      demoMode={demoMode}
+      showBank
+      showStatements={false}
+    />
+  ) : null;
+  const taskBody = isMatching ? (
+    <Stack gap="calc(var(--mantine-spacing-md) / 2)">
+      {matchingLeftTitle ? (
+        <Text fw={700} ta="center" style={{ fontSize: "inherit", lineHeight: "inherit", width: "100%" }}>
+          {matchingLeftTitle}
+        </Text>
+      ) : null}
+      {contentFeed(stimulusFeedItems)}
+      {answerNode}
+    </Stack>
+  ) : (
     <Stack gap="calc(var(--mantine-spacing-md) / 2)">
       {contentFeed(stimulusFeedItems)}
       {answerNode}
@@ -331,11 +410,22 @@ export function QuestionPlayer({
       component="article"
       aria-labelledby={`q-${question.id}`}
       data-exam={examType}
-      className="iba-test-copy"
-      style={{ fontWeight: 500, fontSize: "var(--type-body, 1rem)" }}
+      className={`iba-test-copy${writtenAnswerSplit ? " iba-test-copy--written-split" : ""}`}
+      style={{
+        fontWeight: 500,
+        fontSize: "var(--type-body, 1rem)",
+        ...(writtenAnswerSplit ? { flex: 1, minHeight: 0, overflow: "hidden" } : {}),
+      }}
     >
       {questionsHeading && !teacherReview && !headingBelowInstructions ? (
-        <Text fw={700} style={{ fontSize: "inherit", lineHeight: "inherit" }}>
+        <Text
+          fw={700}
+          style={
+            examType === "IELTS"
+              ? { fontSize: "var(--type-text-1-size)", lineHeight: "var(--type-text-1-line)" }
+              : { fontSize: "inherit", lineHeight: "inherit" }
+          }
+        >
           {questionsHeading}
         </Text>
       ) : null}
@@ -344,8 +434,16 @@ export function QuestionPlayer({
           <PromptView doc={instructions} />
         </Box>
       ) : null}
+      {matchingBankNode}
       {questionsHeading && !teacherReview && headingBelowInstructions ? (
-        <Text fw={700} style={{ fontSize: "inherit", lineHeight: "inherit" }}>
+        <Text
+          fw={700}
+          style={
+            examType === "IELTS"
+              ? { fontSize: "var(--type-text-1-size)", lineHeight: "var(--type-text-1-line)" }
+              : { fontSize: "inherit", lineHeight: "inherit" }
+          }
+        >
           ({questionsHeading})
         </Text>
       ) : null}
@@ -405,6 +503,38 @@ export function QuestionPlayer({
         >
           <Box className="runner-question-split__media">{toeicWrittenStimulusColumn}</Box>
           <Box className="runner-question-split__task">{answerNode}</Box>
+        </Box>
+      ) : writtenAnswerSplit ? (
+        <Box
+          className="runner-question-split runner-question-split--written runner-written-workspace"
+          data-task-visual-split=""
+          data-written-split=""
+          style={writtenSplitGrid}
+        >
+          <RunnerScrollPane
+            className="runner-question-split__stimulus runner-reading"
+            variant="embed"
+            style={writtenScrollPaneStyle}
+          >
+            <Stack gap="calc(var(--mantine-spacing-md) / 2)" w="100%">
+              {showPromptText ? (
+                <Box className="question-prompt-row" ta={examType === "TOEIC" ? "center" : undefined}>
+                  <PromptView doc={question.promptContent} />
+                </Box>
+              ) : null}
+              {contentFeed(writtenStimulusFeedItems)}
+            </Stack>
+          </RunnerScrollPane>
+          <RunnerScrollPane
+            className="runner-question-split__task runner-questions"
+            variant="embed"
+            style={writtenScrollPaneStyle}
+          >
+            {hideSideKicker ? (
+              <Text id={`q-${question.id}`} className="sr-only">{kickerLabel}</Text>
+            ) : null}
+            {player}
+          </RunnerScrollPane>
         </Box>
       ) : toeicCenteredTask ? (
         <Box w="100%" maw="var(--runner-toefl-centered-pane-max)" mx="auto" className="runner-toeic-centered-task">

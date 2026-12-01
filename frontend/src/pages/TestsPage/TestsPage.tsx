@@ -221,7 +221,7 @@ export function TestsPage() {
                   <Table.Th w="20%">Название</Table.Th>
                   <Table.Th w="10%" ta="center">Тип</Table.Th>
                   <Table.Th w="15%" ta="center">Статус</Table.Th>
-                  <Table.Th w="10%" ta="center">Заданий</Table.Th>
+                  <Table.Th w="10%" ta="center">Вопросов</Table.Th>
                   <Table.Th w="15%" ta="center">Изменён</Table.Th>
                   <Table.Th w="15%" ta="center">Ссылка</Table.Th>
                   <Table.Th w="15%" ta="center">Действие</Table.Th>

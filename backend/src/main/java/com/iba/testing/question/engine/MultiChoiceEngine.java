@@ -117,6 +117,13 @@ public class MultiChoiceEngine implements QuestionEngine {
         if (selected.isEmpty()) {
             return ContentNodes.object().put("_", "empty");
         }
+        if (question.path("scoringConfig").path("partial").asBoolean(false) && correct.size() > 1) {
+            ObjectNode marks = ContentNodes.object();
+            for (String id : correct) {
+                marks.put(id, AnswerTexts.mark(selected.contains(id), selected.contains(id)));
+            }
+            return marks;
+        }
         return ContentNodes.object().put("_", selected.equals(correct) ? "correct" : "wrong");
     }
 }

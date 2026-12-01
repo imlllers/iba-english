@@ -627,10 +627,11 @@ public class ExamTestService {
         String numberFormat;
         JsonNode rawNumberFormat = source.path("questionNumberFormat");
         if (rawNumberFormat.isMissingNode() || rawNumberFormat.isNull() || rawNumberFormat.asText("").isBlank()) {
-            numberFormat = examType.equals("TOEFL") ? "1." : "1";
+            numberFormat = examType.equals("TOEFL") ? "none" : "1";
         } else {
             numberFormat = rawNumberFormat.asText("1");
-            if (!numberFormat.equals("1")
+            if (!numberFormat.equals("none")
+                    && !numberFormat.equals("1")
                     && !numberFormat.equals("1.")
                     && !numberFormat.equals("1)")
                     && !numberFormat.equals("(1)")
@@ -640,14 +641,17 @@ public class ExamTestService {
             }
         }
         settings.put("questionNumberFormat", numberFormat);
-        String numberScope = source.path("questionNumberScope").asText("test");
-        if (!numberScope.equals("test")
-                && !numberScope.equals("section")
-                && !numberScope.equals("part")) {
-            numberScope = "test";
-        }
-        if (examType.equals("TOEFL")) {
-            numberScope = "part";
+        String numberScope;
+        JsonNode rawNumberScope = source.path("questionNumberScope");
+        if (rawNumberScope.isMissingNode() || rawNumberScope.isNull() || rawNumberScope.asText("").isBlank()) {
+            numberScope = examType.equals("TOEFL") ? "part" : "test";
+        } else {
+            numberScope = rawNumberScope.asText("test");
+            if (!numberScope.equals("test")
+                    && !numberScope.equals("section")
+                    && !numberScope.equals("part")) {
+                numberScope = "test";
+            }
         }
         settings.put("questionNumberScope", numberScope);
         settings.put("oneQuestionPerPage", source.path("oneQuestionPerPage").asBoolean(true));

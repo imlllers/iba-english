@@ -4,8 +4,12 @@ import type { AnswerData, Question } from "@/entities/question/types";
 import type { ExamDisplayType, QuestionNumberFormat, SectionType } from "@/entities/test/types";
 import { ToeflElevatedInstruction } from "@/features/test-taking/layouts/toefl/ToeflElevatedInstruction";
 import { toeflPageInstructionDoc } from "@/features/test-taking/layouts/toefl/toeflPageInstruction";
+import { ToeflPreviewShell } from "@/features/test-taking/layouts/toefl/ToeflPreviewShell";
+import { toeflRunnerQuestionPlayerFlags } from "@/features/test-taking/layouts/toefl/toeflPreviewPresentation";
 import { isSpeakingAutoFlow } from "@/features/test-taking/speakingAutoFlow";
 import { ToeicPreviewShell } from "@/features/test-builder/MaterialLivePreview";
+import { IeltsPreviewShell } from "@/features/test-taking/layouts/ielts/IeltsPreviewShell";
+import { ieltsRunnerQuestionPlayerFlags } from "@/features/test-taking/layouts/ielts/ieltsPreviewPresentation";
 import { publicView } from "./content";
 import { formatQuestionRange, questionSlotCount, toeflQuestionBlockHeading } from "./numbering";
 import { QuestionPlayer } from "./QuestionPlayer";
@@ -29,27 +33,34 @@ export function QuestionLivePreview({
 }: QuestionLivePreviewProps) {
   const [answer, setAnswer] = useState<AnswerData>({});
   const slotCount = questionSlotCount(question, examType);
+  const toeic = examType === "TOEIC";
+  const ielts = examType === "IELTS";
+  const toefl = examType === "TOEFL";
   const readingTotal = typeof question.settings.readingSeconds === "number" && question.settings.readingSeconds > 0
     ? question.settings.readingSeconds
     : 0;
-  const speakingAuto = examType === "TOEIC" && isSpeakingAutoFlow(
+  const speakingAuto = isSpeakingAutoFlow(
     examType,
     sectionType ? { sectionType, speakingAutoFlow } : undefined,
   );
-  const speakingPreviewStatic = speakingAuto;
+  const speakingPreviewStatic = (toeic || toefl) && speakingAuto;
 
   useEffect(() => {
     setAnswer({});
   }, [question.id, question.type]);
-
-  const toefl = examType === "TOEFL";
-  const toeic = examType === "TOEIC";
   const listening = toeic && sectionType === "LISTENING";
   const taskHeading = toeic && (sectionType === "SPEAKING" || sectionType === "WRITING");
   const elevatedDoc = toefl
     ? toeflPageInstructionDoc({ question, blockItems: [], questionPage: true })
-  : null;
+    : null;
   const elevated = elevatedDoc != null;
+  const examPlayerFlags = toefl
+    ? toeflRunnerQuestionPlayerFlags
+    : ielts
+      ? ieltsRunnerQuestionPlayerFlags
+      : toeic
+        ? { hideBlankNumbers: true, parenLetters: true }
+        : {};
   const player = (
     <QuestionPlayer
       question={publicView(question)}
@@ -59,19 +70,17 @@ export function QuestionLivePreview({
       startNumber={startNumber}
       numberFormat={numberFormat}
       examType={examType}
-      hideTaskAudio={toefl || listening}
+      hideTaskAudio={toeic && listening}
       hideInstructions={elevated}
-      hideQuestionsHeading={toefl || toeic}
-      hideBlankNumbers={toefl || toeic}
-      parenLetters={toefl || toeic}
+      speakingAutoFlow={speakingAuto}
       headingBelowInstructions={toefl || speakingAuto}
       questionBlockHeading={taskHeading ? toeflQuestionBlockHeading(startNumber, slotCount) : undefined}
-      speakingAutoFlow={speakingAuto}
       speakingPreviewStatic={speakingPreviewStatic}
       speakingPromptReady={!speakingPreviewStatic || readingTotal <= 0}
       speakingReadingRemaining={
         speakingPreviewStatic && readingTotal > 0 ? readingTotal : undefined
       }
+      {...examPlayerFlags}
     />
   );
 
@@ -85,6 +94,25 @@ export function QuestionLivePreview({
     );
   }
 
+  if (ielts) {
+    return (
+      <IeltsPreviewShell ariaLabel="Превью задания для участника">
+        {player}
+      </IeltsPreviewShell>
+    );
+  }
+
+  if (toefl) {
+    return (
+      <ToeflPreviewShell ariaLabel="Превью задания для участника">
+        <Stack gap="md">
+          {elevatedDoc ? <ToeflElevatedInstruction doc={elevatedDoc} /> : null}
+          {player}
+        </Stack>
+      </ToeflPreviewShell>
+    );
+  }
+
   return (
     <Card
       component="aside"
@@ -94,7 +122,6 @@ export function QuestionLivePreview({
       data-card-action
     >
       <Stack gap="md" className="iba-test-copy" style={{ fontWeight: 500, fontSize: "var(--type-body, 1rem)" }}>
-        {elevatedDoc ? <ToeflElevatedInstruction doc={elevatedDoc} /> : null}
         {player}
       </Stack>
     </Card>

@@ -1,13 +1,15 @@
 import { Alert, Box, Button, Card, Group, Modal, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { AnswerData, ContentItem } from "@/entities/question/types";
+import type { AnswerData } from "@/entities/question/types";
 import type { ExamDisplayType } from "@/entities/test/types";
 import { errorExplanationsEnabled, normalizeQuestionNumberFormat } from "@/entities/test/settings";
 import {
   formatQuestionRange,
+  navQuestionLabel,
   formatQuestionsHeading,
   isSlotAnswered,
   ownQuestionsHeading,
+  questionNumbersVisible,
   questionSlotCount,
   toeflQuestionBlockHeading,
 } from "@/features/question-types/numbering";
@@ -15,7 +17,7 @@ import { ContentFeedView, type ExamAudioBinding } from "@/features/question-type
 import { blockItems, contentItemFilled, scopeItems } from "@/features/question-types/content/contentItems";
 import { instructionHasContent, toInstructionDoc } from "@/features/question-types/content/instructionDoc";
 import { passageFrameStyle, shouldFrameContentItems } from "@/features/question-types/content/passageFrame";
-import { LimitedAudio, ListenFallbackButton } from "@/features/question-types/media/LimitedAudio";
+import { LimitedAudio } from "@/features/question-types/media/LimitedAudio";
 import { useMedia } from "@/features/question-types/media/MediaContext";
 import { ScopeInstructionView } from "@/features/question-types/content/ScopeInstructionView";
 import { PromptView } from "@/features/question-types/prompt/PromptView";
@@ -40,34 +42,27 @@ import { useFocusLossGuard } from "../../useFocusLossGuard";
 import { usePersistentPageIndex } from "../../usePersistentPageIndex";
 import { navUnits } from "../../navUnits";
 import { withDemoPageNav } from "../../RunnerDemoChromeLayout";
-import { showRunnerBack, showRunnerForward } from "../../runnerChromeNav";
+import { runnerChromeNavButtonSize, showRunnerBack, showRunnerForward } from "../../runnerChromeNav";
 import type { TestRunnerProps } from "../../runnerTypes";
 import { RunnerScrollPane } from "../../RunnerScrollPane";
 import { RunnerDemoQuestionNav } from "../../RunnerDemoQuestionNav";
 import { buildNavGroups } from "../../runnerNavGroups";
 import { PartExampleView } from "@/features/question-types/content/PartExampleView";
 import { partExampleFilled } from "@/features/question-types/content/partExample";
-import { isToeicListening, scopeIntroAudios, screenHasTimedQuestions } from "../../toeicListening";
+import { isToeicListening, pageIntroAudios, screenHasTimedQuestions } from "../../toeicListening";
 import { toeicMaterialGroupLayout } from "../../toeicGroupLayout";
-import { resolveChromeProgressPage, scopeSlotTotal, toeflChromeProgress } from "../toefl/toeflChromeProgress";
-import { type ToeflPage, withPartExampleIntros, withScopeIntroPages } from "../toefl/toeflPages";
+import { resolveChromeProgressPage, scopeSlotTotal, toeflChromeProgress, toeflSectionChromeLabel } from "../toefl/toeflChromeProgress";
+import { type ToeflPage, withScopeIntroPages } from "../toefl/toeflPages";
 import { ToeflTakeShell } from "../toefl/ToeflTakeShell";
 import { PasswordVisibilityIcon } from "@/shared/ui/PasswordVisibilityIcon";
+import { IeltsBlockPanel } from "./IeltsBlockPanel";
+import { IeltsScopeHeading } from "./IeltsScopeHeading";
+import { IeltsRunnerPartStrip } from "./IeltsRunnerPartStrip";
+import { feedHasSideContent, withoutAudio } from "./ieltsPreviewPresentation";
+import { nextScopeBedTrack, resolveActiveScopeBed } from "../../scopeBedPlayer";
 
 function leftSeconds(end: string | null | undefined, now: number) {
   return end ? Math.ceil((new Date(end).getTime() - now) / 1000) : null;
-}
-
-function feedHasSideContent(items: ContentItem[]) {
-  return items.some((item) => item.kind !== "audio" && contentItemFilled(item));
-}
-
-function feedAudioItems(items: ContentItem[]) {
-  return items.filter((item) => item.kind === "audio" && item.mediaId);
-}
-
-function withoutAudio(items: ContentItem[]) {
-  return items.filter((item) => item.kind !== "audio");
 }
 
 function ToeicRightColumnWithNav({
@@ -90,9 +85,11 @@ function ToeicRightColumnWithNav({
         minHeight: 0,
         minWidth: 0,
         width: "100%",
+        height: "100%",
+        overflow: "hidden",
       }}
     >
-      <Box style={{ minWidth: 0, width: "100%" }}>
+      <Box style={{ flex: 1, minHeight: 0, minWidth: 0, width: "100%", overflow: "hidden" }}>
         {children}
       </Box>
       {showNav && nav ? (
@@ -116,7 +113,6 @@ export function IeltsRunner(props: TestRunnerProps) {
     onPersistReadingStart, onPersistReadingDone,
   } = props;
   const media = useMedia();
-  const oneQuestionPerPage = test.settings.oneQuestionPerPage !== false;
   const explanationMode = errorExplanationsEnabled(test.settings.examType)
     ? test.settings.errorExplanationMode ?? "off"
     : "off";
@@ -124,14 +120,18 @@ export function IeltsRunner(props: TestRunnerProps) {
     && (explanationMode === "during" || explanationMode === "both");
   const numberScope = test.settings.questionNumberScope ?? "test";
   const examType = test.settings.examType ?? "CUSTOM";
+  const oneQuestionPerPage = test.settings.oneQuestionPerPage !== false;
   const toeicStackedChrome = examType === "TOEIC";
+  const ieltsStackedChrome = examType === "IELTS";
+  const stackedTakeChrome = toeicStackedChrome || ieltsStackedChrome;
   const pages = useMemo(() => {
     const base = buildRunnerPages(test.sections, { oneQuestionPerPage, numberScope, examType });
-    if (examType === "TOEIC") {
-      return withScopeIntroPages(base);
-    }
-    if (examType === "CUSTOM") {
-      return withPartExampleIntros(base);
+    if (examType === "TOEIC" || examType === "IELTS" || examType === "CUSTOM") {
+      return withScopeIntroPages(base, {
+        alwaysSectionIntro: examType === "IELTS",
+        partIntro: true,
+        partExampleIntro: examType === "CUSTOM",
+      });
     }
     return base;
   }, [test.sections, oneQuestionPerPage, numberScope, examType]);
@@ -148,7 +148,6 @@ export function IeltsRunner(props: TestRunnerProps) {
   const persistReadingDoneRef = useRef(onPersistReadingDone);
   persistReadingDoneRef.current = onPersistReadingDone;
   const [autoPlayBlocked, setAutoPlayBlocked] = useState(false);
-  const headerAutoStarted = useRef(new Set<string>());
   const [listenNonce, setListenNonce] = useState(0);
   const [introStep, setIntroStep] = useState(0);
   const demoVisitedPages = useRef(new Set<string>());
@@ -183,6 +182,14 @@ export function IeltsRunner(props: TestRunnerProps) {
     const frame = requestAnimationFrame(() => scrollRunnerToTop());
     return () => cancelAnimationFrame(frame);
   }, [index, currentPageKey, scrollRunnerToTop]);
+
+  useEffect(() => {
+    if (!current || current.count <= 0) {
+      setFocusSlot(null);
+      return;
+    }
+    setFocusSlot(current.start);
+  }, [index, current?.key, current?.start, current?.count]);
 
   useEffect(() => {
     if (!initialReadingDone.length) {
@@ -314,6 +321,18 @@ export function IeltsRunner(props: TestRunnerProps) {
 
   const onAutoPlayBlocked = useCallback(() => setAutoPlayBlocked(true), []);
 
+  useEffect(() => {
+    if (!autoPlayBlocked) {
+      return;
+    }
+    const unlock = () => {
+      setAutoPlayBlocked(false);
+      setListenNonce((value) => value + 1);
+    };
+    document.addEventListener("pointerdown", unlock, { once: true });
+    return () => document.removeEventListener("pointerdown", unlock);
+  }, [autoPlayBlocked]);
+
   const gateAutoPlay = (audioAutoStart || toeicListeningScreen || speakingPromptAutoplay) && !autoPlayBlocked;
 
   const blockExamAudio = useMemo<ExamAudioBinding | undefined>(() => {
@@ -378,14 +397,13 @@ export function IeltsRunner(props: TestRunnerProps) {
   }, [current?.key]);
 
   const introQueue = useMemo(() => {
-    if (!toeicListeningActive || !currentIntro || !current) {
+    if (!currentIntro || !current) {
       return [] as { key: string; mediaId: string }[];
     }
-  if (currentIntro === "section") {
-      return scopeIntroAudios(current.section, null);
-    }
-    return scopeIntroAudios(current.section, current.part ?? null, current.part?.example);
-  }, [toeicListeningActive, currentIntro, current]);
+    return pageIntroAudios(currentIntro, current.section, current.part ?? null, {
+      includeExample: currentIntro === "part",
+    });
+  }, [currentIntro, current]);
 
   const finishIntroAudio = useCallback(() => {
     markAudioEnded(introQueue[introStep]?.key ?? "");
@@ -393,7 +411,7 @@ export function IeltsRunner(props: TestRunnerProps) {
       setIntroStep((value) => value + 1);
       return;
     }
-    if (!demoMode && index < pages.length - 1) {
+    if (toeicListeningActive && !demoMode && index < pages.length - 1) {
       void (async () => {
         if (flushAnswers) {
           await flushAnswers();
@@ -401,10 +419,10 @@ export function IeltsRunner(props: TestRunnerProps) {
         setIndex(index + 1);
       })();
     }
-  }, [demoMode, flushAnswers, index, introQueue, introStep, markAudioEnded, pages.length]);
+  }, [demoMode, flushAnswers, index, introQueue, introStep, markAudioEnded, pages.length, toeicListeningActive]);
 
   useEffect(() => {
-    if (!demoMode || !toeicListeningActive || !current) {
+    if (!demoMode || !currentIntro || !current) {
       return;
     }
     const pageKey = current.key;
@@ -427,7 +445,7 @@ export function IeltsRunner(props: TestRunnerProps) {
     setIntroStep(0);
     setListenNonce((value) => value + 1);
     setAutoPlayBlocked(false);
-  }, [demoMode, toeicListeningActive, current?.key, gateQueue, introQueue]);
+  }, [currentIntro, demoMode, current?.key, gateQueue, introQueue]);
 
   useEffect(() => {
     if (demoMode || !toeicListeningActive || !currentIntro || introQueue.length > 0) {
@@ -678,28 +696,25 @@ export function IeltsRunner(props: TestRunnerProps) {
     : false;
   const sectionFeed = current ? scopeItems(current.section) : [];
   const partFeed = current?.part ? scopeItems(current.part) : [];
-  const headerAudio = toeicListeningActive ? [] : [...feedAudioItems(sectionFeed), ...feedAudioItems(partFeed)];
   const sideSectionFeed = withoutAudio(sectionFeed);
   const sidePartFeed = withoutAudio(partFeed);
   const splitWorkspace = feedHasSideContent(sideSectionFeed) || feedHasSideContent(sidePartFeed);
+  const ieltsWrittenTaskSplit = ieltsStackedChrome
+    && !splitWorkspace
+    && !currentIntro
+    && Boolean(current?.questions.some((q) => q.type === "SHORT_WRITTEN" && engineOf(q.type) === "WRITTEN"));
   const toeicGroupSplit = toeicMaterialGroupLayout(examType, current?.block ?? null, {
     questionCount: current?.questions.length,
   });
   const toeicGroupQuestionPane = toeicGroupSplit && Boolean(current?.block);
-  const headerAudioNode = headerAudio.length > 0 ? (
-    <Stack gap={4}>
-      {headerAudio.map((item) => (
-        <HeaderAudio
-          key={item.id}
-          id={item.id}
-          src={media.asset(item.mediaId!)}
-          autoStart={audioAutoStart}
-          autoStarted={headerAutoStarted.current}
-        />
-      ))}
-    </Stack>
-  ) : null;
-
+  const hiddenPlayerStyle = {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    overflow: "hidden",
+    opacity: 0,
+    pointerEvents: "none",
+  } as const;
   const sectionInstructions = current ? toInstructionDoc(current.section.instructions) : null;
   const partInstructions = current?.part ? toInstructionDoc(current.part.instructions) : null;
   const hasSectionInstr = sectionInstructions ? instructionHasContent(sectionInstructions) : false;
@@ -708,38 +723,17 @@ export function IeltsRunner(props: TestRunnerProps) {
   const hidePartInstructionsOnQuestions = Boolean(
     current?.part && examType === "CUSTOM" && partExampleFilled(current.part.example),
   );
+  const hideSectionInstructionsOnQuestions = ieltsStackedChrome;
   const scopeHeading = (key: string) => (current && examType !== "TOEIC" ? (
-    <Stack key={key} gap={6}>
-      <Stack gap={2} mb={12}>
-        <Text
-          fw={700}
-          lh={1.2}
-          style={{ fontSize: "var(--type-h5-size)" }}
-        >
-          {current.section.title}
-        </Text>
-        {current.part?.title ? (
-          <Text
-            fw={600}
-            c="dimmed"
-            lh={1.2}
-            style={{ fontSize: "var(--type-h6-size)" }}
-          >
-            {current.part.title}
-          </Text>
-        ) : null}
-      </Stack>
-      {hasSectionInstr && sectionInstructions ? (
-        <Box className="iba-test-copy" style={{ fontSize: "var(--type-body, 1rem)", fontWeight: 500 }}>
-          <PromptView doc={sectionInstructions} />
-        </Box>
-      ) : null}
-      {hasPartInstr && partInstructions && !hidePartInstructionsOnQuestions ? (
-        <Box className="iba-test-copy" style={{ fontSize: "var(--type-body, 1rem)", fontWeight: 500 }}>
-          <PromptView doc={partInstructions} />
-        </Box>
-      ) : null}
-    </Stack>
+    <IeltsScopeHeading
+      key={key}
+      sectionTitle={current.section.title}
+      partTitle={current.part?.title}
+      sectionInstructions={!hideSectionInstructionsOnQuestions && hasSectionInstr ? sectionInstructions : null}
+      partInstructions={hasPartInstr ? partInstructions : null}
+      showPartInstructions={!hidePartInstructionsOnQuestions}
+      hideScopeTitles={ieltsStackedChrome}
+    />
   ) : null);
 
   const stepForward = (next: number) => {
@@ -769,7 +763,7 @@ export function IeltsRunner(props: TestRunnerProps) {
       return;
     }
     setFocusSlot(page.count > 0 ? page.start : null);
-    go(pageIndex);
+    goChecked(pageIndex);
   };
 
   const goToSlot = (slot: number, within: RunnerPage[] = pages) => {
@@ -788,7 +782,15 @@ export function IeltsRunner(props: TestRunnerProps) {
     });
   };
 
-  const toeicDemoNav = demoMode && examType === "TOEIC" ? (
+  const navGroupLocked = useCallback((group: { sectionId: string; partId: string | null }) => (
+    !demoMode && (sectionLocked(group.sectionId) || partLocked(group.partId))
+  ), [demoMode, sectionEnds, partEnds, now]);
+
+  const navSectionLocked = useCallback((section: { sectionId: string }) => (
+    !demoMode && sectionLocked(section.sectionId)
+  ), [demoMode, sectionEnds, now]);
+
+  const questionSideNav = (
     <RunnerDemoQuestionNav
       pages={pages}
       current={current}
@@ -799,8 +801,15 @@ export function IeltsRunner(props: TestRunnerProps) {
       canGoTo={canGoTo}
       onGoToPage={goNavPage}
       onGoToSlot={goToSlot}
+      showDemoHint={demoMode}
+      isGroupLocked={navGroupLocked}
+      isSectionLocked={navSectionLocked}
     />
-  ) : null;
+  );
+
+  const toeicDemoNav = demoMode && examType === "TOEIC" ? questionSideNav : null;
+
+  const ieltsSideNav = ieltsStackedChrome && demoMode ? questionSideNav : null;
 
   const numberStrip = (
     <Box
@@ -885,7 +894,7 @@ export function IeltsRunner(props: TestRunnerProps) {
                             && focusSlot !== null
                             && focusSlot >= unit.start
                             && focusSlot <= unit.end;
-                          const label = formatQuestionRange(unit.start, unit.total, numberFormat);
+                          const label = navQuestionLabel(unit.start, unit.total, numberFormat);
                           return (
                             <Box component="li" key={unit.key}>
                               <UnstyledButton
@@ -998,6 +1007,20 @@ export function IeltsRunner(props: TestRunnerProps) {
       return null;
     }
     const groupPassage = Boolean(options?.groupPassage);
+    if (examType !== "TOEIC") {
+      return (
+        <IeltsBlockPanel
+          key={`block-panel-${block.id}`}
+          instructions={hasInstructions ? blockInstructions : null}
+          items={items}
+          examType={examType}
+          includeInstructions={includeInstructions}
+          hideAudio={hideBlockTaskAudio}
+          examAudio={hideBlockTaskAudio ? undefined : blockExamAudio}
+          playbackKey={media.playbackScope ? `iba-plays:${media.playbackScope}:block:${block.id}` : undefined}
+        />
+      );
+    }
     return (
       <Stack key={`block-panel-${block.id}`} gap="sm" w="100%">
         {hasInstructions ? (
@@ -1008,7 +1031,7 @@ export function IeltsRunner(props: TestRunnerProps) {
         {filled ? (
           <Box
             className={
-              groupPassage && examType === "TOEIC"
+              groupPassage
                 ? "iba-test-copy runner-toeic-group-passage-content"
                 : "iba-test-copy"
             }
@@ -1016,13 +1039,9 @@ export function IeltsRunner(props: TestRunnerProps) {
               shouldFrameContentItems(blockFeedItems, examType)
                 ? {
                     ...passageFrameStyle,
-                    ...(examType === "TOEIC"
-                      ? {
-                        width: "100%",
-                        marginInline: 0,
-                        ...(groupPassage ? { boxSizing: "border-box" as const } : null),
-                      }
-                      : null),
+                    width: "100%",
+                    marginInline: 0,
+                    ...(groupPassage ? { boxSizing: "border-box" as const } : null),
                   }
                 : undefined
             }
@@ -1045,7 +1064,7 @@ export function IeltsRunner(props: TestRunnerProps) {
         let start = current.start;
         let lastBlockId: string | null = current.block?.id ?? null;
         const nodes: ReactNode[] = [];
-        const suppressQuestionsRangeHeading = examType === "TOEIC" || examType === "TOEFL";
+        const suppressQuestionsRangeHeading = examType === "TOEIC" || !questionNumbersVisible(numberFormat);
         const blockHeadingFor = (blockId: string) => {
           let cursor = current.start;
           let from = Number.POSITIVE_INFINITY;
@@ -1073,7 +1092,11 @@ export function IeltsRunner(props: TestRunnerProps) {
               key={key}
               fw={700}
               className="iba-test-copy"
-              style={{ fontSize: "var(--type-body, 1rem)", lineHeight: "inherit" }}
+              style={
+                examType === "IELTS"
+                  ? { fontSize: "var(--type-text-1-size)", lineHeight: "var(--type-text-1-line)" }
+                  : { fontSize: "var(--type-body, 1rem)", lineHeight: "inherit" }
+              }
             >
               {heading}
             </Text>,
@@ -1146,7 +1169,6 @@ export function IeltsRunner(props: TestRunnerProps) {
                     : undefined
                 }
                 hideBlankNumbers
-                parenLetters
                 headingBelowInstructions={speakingAutoFlow}
                 autoPlayTaskVideo={shouldAutoPlayQuestionTaskVideo(
                   false,
@@ -1184,8 +1206,22 @@ export function IeltsRunner(props: TestRunnerProps) {
   ) : null;
 
   const introAudio = introQueue[introStep] ?? null;
+  const activeScopeBed = useMemo(() => {
+    if (!current) {
+      return null;
+    }
+    return resolveActiveScopeBed({
+      section: current.section,
+      part: current.part ?? null,
+      onIntroPage: Boolean(currentIntro),
+    });
+  }, [current, currentIntro]);
+  const scopeBedTrack = useMemo(
+    () => nextScopeBedTrack(activeScopeBed, audioDone),
+    [activeScopeBed, audioDone],
+  );
   const gateActiveItem = gateQueue.find((item) => item.key === gateActiveKey) ?? null;
-  const demoPendingAudio = demoMode && toeicListeningActive && (
+  const demoPendingAudio = demoMode && (
     Boolean(introAudio && currentIntro)
     || gateQueue.some((item) => !audioDone.has(item.key))
   );
@@ -1220,7 +1256,7 @@ export function IeltsRunner(props: TestRunnerProps) {
       />
     </Box>
   ) : null;
-  const introAudioNode = toeicListeningActive && introAudio && currentIntro ? (
+  const introAudioNode = introAudio && currentIntro ? (
     <Box style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0, pointerEvents: "none" }}>
       <LimitedAudio
         key={`${current?.key}-intro-${introStep}-${listenNonce}`}
@@ -1229,8 +1265,24 @@ export function IeltsRunner(props: TestRunnerProps) {
         label="Instructions"
         locked
         playEnabled
-        autoPlay={!autoPlayBlocked}
+        autoPlay={audioAutoStart && !autoPlayBlocked}
         onEnded={finishIntroAudio}
+        onAutoPlayBlocked={onAutoPlayBlocked}
+      />
+    </Box>
+  ) : null;
+  const scopeBedAudioNode = scopeBedTrack && activeScopeBed ? (
+    <Box style={hiddenPlayerStyle}>
+      <LimitedAudio
+        key={`scope-bed-${scopeBedTrack.key}`}
+        src={media.asset(scopeBedTrack.mediaId)}
+        limit={0}
+        label="Background"
+        locked
+        playEnabled
+        autoPlay={audioAutoStart && !autoPlayBlocked}
+        completed={audioDone.has(scopeBedTrack.key)}
+        onEnded={() => markAudioEnded(scopeBedTrack.key)}
         onAutoPlayBlocked={onAutoPlayBlocked}
       />
     </Box>
@@ -1246,21 +1298,8 @@ export function IeltsRunner(props: TestRunnerProps) {
       Skip audio
     </Button>
   ) : null;
-  const toeicHeaderCenter = demoPendingAudio ? demoSkipNode : headerAudioNode;
-
-  const audioListenBanner = examAudioOn && (audioAutoStart || toeicListeningScreen) && autoPlayBlocked && gateActiveKey ? (
-    <Alert color="iba" variant="light" mb="md">
-      <Group justify="space-between" gap="md" wrap="wrap">
-        <Text size="sm">Press “Play” to start the audio. It cannot be paused</Text>
-        <ListenFallbackButton
-          onClick={() => {
-            setAutoPlayBlocked(false);
-            setListenNonce((value) => value + 1);
-          }}
-        />
-      </Group>
-    </Alert>
-  ) : null;
+  const headerCenterNode = demoPendingAudio ? demoSkipNode : null;
+  const toeicHeaderCenter = headerCenterNode;
 
   const sectionHeaderSeconds = currentSectionLeft !== null
     ? currentSectionLeft
@@ -1300,7 +1339,7 @@ export function IeltsRunner(props: TestRunnerProps) {
   );
   const introAudioPending = Boolean(
     currentIntro
-    && toeicListeningActive
+    && introQueue.length > 0
     && introQueue.some((item) => !audioDone.has(item.key)),
   );
   const answerSecondsLeft = current && toeicListeningScreen
@@ -1346,6 +1385,7 @@ export function IeltsRunner(props: TestRunnerProps) {
       listeningLocked,
       intro: currentIntro,
       introAudioCount: introQueue.length,
+      introAudioPending,
       groupContent: Boolean((current as ToeflPage | undefined)?.groupContent),
       examAudioOn,
       earlyNextInGroup: false,
@@ -1357,21 +1397,43 @@ export function IeltsRunner(props: TestRunnerProps) {
     ? toeicListeningStuck
     : showRunnerForward(index, pages.length, canGoTo, allowChromeNext, demoMode);
   const showChromeNav = showBack || showForward;
+  const chromeNavButtonSize = ieltsStackedChrome ? "sm" : runnerChromeNavButtonSize(demoMode);
+  const ieltsPartFooterStrip = ieltsStackedChrome && current?.part?.id && !currentIntro ? (
+    <IeltsRunnerPartStrip
+      partTitle={current.part.title?.trim() || current.part.title}
+      partId={current.part.id}
+      pages={pages}
+      current={current}
+      focusSlot={focusSlot}
+      answers={answers}
+      numberFormat={numberFormat}
+      canGoTo={canGoTo}
+      onGoToSlot={goToSlot}
+    />
+  ) : null;
   const pageNav = current && !confirming && showChromeNav ? (
-    <Stack gap="sm" className="runner-toeic-page-nav-slot" w="100%">
-      <Group justify="flex-end" gap="md" wrap="nowrap">
+    <Group
+      justify="space-between"
+      align="center"
+      gap="md"
+      wrap="nowrap"
+      w="100%"
+      className={ieltsStackedChrome ? "runner-ielts-page-nav" : undefined}
+    >
+      {ieltsPartFooterStrip ?? <Box style={{ flex: 1, minWidth: 0 }} aria-hidden />}
+      <Group gap="md" wrap="nowrap" style={{ flex: "none" }}>
         {showBack ? (
-          <Button size="md" variant="default" onClick={() => go(index - 1)}>
+          <Button size={chromeNavButtonSize} variant="default" onClick={() => go(index - 1)}>
             Back
           </Button>
         ) : null}
         {showForward ? (
-          <Button size="md" color="iba" onClick={onChromeNext}>
+          <Button size={chromeNavButtonSize} color="iba" onClick={onChromeNext}>
             {index < pages.length - 1 ? "Next" : "Finish"}
           </Button>
         ) : null}
       </Group>
-    </Stack>
+    </Group>
   ) : null;
   const toeicTaskCardFooter = toeicStackedChrome
     ? (demoMode ? pageNav ?? undefined : earlyFinishAction ?? undefined)
@@ -1381,65 +1443,7 @@ export function IeltsRunner(props: TestRunnerProps) {
   const submitSummary = unansweredSlots === 0
     ? "You have answered all the questions. You will not be able to change your answers after submitting."
     : `Unanswered: ${unansweredSlots}/${totalSlotsCount}. You will not be able to change your answers after submitting.`;
-  const finishPanel = (
-    <Stack
-      gap="md"
-      w="100%"
-      maw="var(--runner-toefl-centered-pane-max)"
-      mx="auto"
-      py="sm"
-      px="md"
-    >
-      <Text
-        fw={700}
-        ta="center"
-        style={{ fontSize: "var(--type-h5-size)", lineHeight: "var(--type-h5-line)" }}
-      >
-        Submit your answers?
-      </Text>
-      <Text size="md" ta="center">
-        {submitSummary}
-      </Text>
-      {submitError ? (
-        <Alert color="red" variant="light" role="alert">
-          {submitError}
-        </Alert>
-      ) : null}
-      <Group justify="center" gap="md" wrap="nowrap" w="100%">
-        <Button
-          size="md"
-          variant="default"
-          disabled={submitting}
-          onClick={() => setConfirming(false)}
-        >
-          Cancel
-        </Button>
-        <Button size="md" color="iba" loading={submitting} onClick={onSubmit}>
-          {submitting ? "Submitting…" : "Submit"}
-        </Button>
-      </Group>
-    </Stack>
-  );
-  const toeicFinishPane = (
-    <RunnerScrollPane
-      className="runner-page-body"
-      variant="embed"
-      style={{ flex: 1, minHeight: 0, height: "100%", width: "100%" }}
-    >
-      <Box
-        style={{
-          minHeight: "100%",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          width: "100%",
-        }}
-      >
-        {finishPanel}
-      </Box>
-    </RunnerScrollPane>
-  );
-  const headerScopeTitle = confirming && toeicStackedChrome
+  const headerScopeTitle = confirming && stackedTakeChrome
     ? "Submit"
     : current ? (() => {
     if (examType === "TOEIC") {
@@ -1461,6 +1465,14 @@ export function IeltsRunner(props: TestRunnerProps) {
     if (intro === "part") {
       return current.part?.title ?? current.section.title;
     }
+    if (examType === "IELTS") {
+      const sectionLabel = toeflSectionChromeLabel(current.section);
+      const partTitle = current.part?.title?.trim();
+      if (partTitle) {
+        return `${sectionLabel} | ${partTitle}`;
+      }
+      return sectionLabel;
+    }
     return current.part?.title || current.section.title;
   })() : "";
   const headerLeading = current ? (
@@ -1478,23 +1490,23 @@ export function IeltsRunner(props: TestRunnerProps) {
   const headerTimerDigits = (
     <>
       {sectionHeaderSeconds !== null && sectionHeaderSeconds > 0 ? (
-        <Countdown label="Section" seconds={sectionHeaderSeconds} digitsOnly onDark={toeicStackedChrome} />
+        <Countdown label="Section" seconds={sectionHeaderSeconds} digitsOnly onDark={stackedTakeChrome} />
       ) : null}
       {partHeaderSeconds !== null && partHeaderSeconds > 0 ? (
-        <Countdown label="Part" seconds={partHeaderSeconds} digitsOnly onDark={toeicStackedChrome} />
+        <Countdown label="Part" seconds={partHeaderSeconds} digitsOnly onDark={stackedTakeChrome} />
       ) : null}
       {toeicQuestionHeaderSeconds !== null && toeicQuestionHeaderSeconds > 0 ? (
-        <Countdown label="Question" seconds={toeicQuestionHeaderSeconds} digitsOnly onDark={toeicStackedChrome} />
+        <Countdown label="Question" seconds={toeicQuestionHeaderSeconds} digitsOnly onDark={stackedTakeChrome} />
       ) : null}
       {testLeft !== null ? (
-        <Countdown label="Test" seconds={testLeft} digitsOnly onDark={toeicStackedChrome} />
+        <Countdown label="Test" seconds={testLeft} digitsOnly onDark={stackedTakeChrome} />
       ) : null}
       {answerSecondsLeft !== null && answerSecondsLeft > 0 ? (
-        <Countdown label="Answer" seconds={answerSecondsLeft} digitsOnly onDark={toeicStackedChrome} />
+        <Countdown label="Answer" seconds={answerSecondsLeft} digitsOnly onDark={stackedTakeChrome} />
       ) : null}
     </>
   );
-  const headerTimers = toeicStackedChrome ? (
+  const headerTimers = stackedTakeChrome ? (
     <Group gap="md" wrap="nowrap">
       {timersVisible ? headerTimerDigits : null}
       <Button
@@ -1524,16 +1536,19 @@ export function IeltsRunner(props: TestRunnerProps) {
     if (toeicStackedChrome && demoMode) {
       return content;
     }
+    if (ieltsStackedChrome) {
+      return content;
+    }
     if (toeicNavInRightColumn && options?.navInRightColumn) {
       return content;
     }
     return withDemoPageNav(demoMode, pageNav, content);
   };
-  const introPane = currentIntro ? placeDemoNav(
+  const introPaneBody = (
     <Stack gap="xl" w="100%" style={{ flex: 1, minHeight: 0 }}>
       <Text
         fw={700}
-        ta={toeicStackedChrome ? "center" : undefined}
+        ta={stackedTakeChrome ? "center" : undefined}
         style={{ fontSize: "var(--type-h5-size)", lineHeight: "var(--type-h5-line)" }}
       >
         {currentIntro === "section" ? current.section.title : (current.part?.title ?? "")}
@@ -1556,6 +1571,17 @@ export function IeltsRunner(props: TestRunnerProps) {
         <PartExampleView example={current.part?.example} hideAudio={toeicListeningActive} framed={examType !== "TOEIC"} />
       ) : null}
     </Stack>
+  );
+  const introPane = currentIntro ? placeDemoNav(
+    ieltsStackedChrome ? (
+      <Box className="runner-ielts-task-solo" style={{ flex: 1, minHeight: 0, width: "100%" }}>
+        <Box className="runner-ielts-questions-pane" style={{ minWidth: 0, width: "100%" }}>
+          {introPaneBody}
+        </Box>
+      </Box>
+    ) : (
+      introPaneBody
+    ),
   ) : null;
   const taskPane = current ? (
     introPane ?? placeDemoNav(
@@ -1603,26 +1629,64 @@ export function IeltsRunner(props: TestRunnerProps) {
             flex: 1,
             minHeight: 0,
             display: "grid",
-            gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-            gap: "var(--grid-gutter)",
-            alignItems: toeicStackedChrome ? "start" : "stretch",
+            gridTemplateColumns: ieltsStackedChrome
+              ? "var(--runner-ielts-split-columns)"
+              : "minmax(0, 1fr) minmax(0, 1fr)",
+            gap: ieltsStackedChrome || toeicStackedChrome ? "var(--runner-toeic-column-gap)" : "var(--grid-gutter)",
+            alignItems: "stretch",
             overflow: "hidden",
           }}
         >
-          <RunnerScrollPane className="runner-reading" style={toeicStackedChrome ? { height: "100%", alignSelf: "stretch" } : undefined}>
+          <RunnerScrollPane
+            className="runner-reading"
+            variant="embed"
+            style={
+              ieltsStackedChrome || toeicStackedChrome
+                ? { height: "100%", minHeight: 0, alignSelf: "stretch", overflow: "hidden" }
+                : undefined
+            }
+          >
             <Stack gap="md">
               {feedHasSideContent(sideSectionFeed) ? <ContentFeedView items={sideSectionFeed} /> : null}
               {feedHasSideContent(sidePartFeed) ? <ContentFeedView items={sidePartFeed} /> : null}
             </Stack>
           </RunnerScrollPane>
           <ToeicRightColumnWithNav nav={pageNav} showNav={toeicNavInRightColumn && toeicStackedChrome}>
-            <RunnerScrollPane className="runner-questions" style={{ minHeight: 0, minWidth: 0, width: "100%" }}>
+            <RunnerScrollPane
+              className="runner-questions"
+              variant="embed"
+              style={{
+                minHeight: 0,
+                minWidth: 0,
+                width: "100%",
+                height: "100%",
+                overflow: "hidden",
+              }}
+            >
               <Stack gap={8}>
                 {scopeHeading("questions")}
                 {questionStack}
               </Stack>
             </RunnerScrollPane>
           </ToeicRightColumnWithNav>
+        </Box>
+      ) : ieltsStackedChrome ? (
+        <Box
+          className={`runner-ielts-task-solo${ieltsWrittenTaskSplit ? " runner-ielts-task-solo--written-split" : ""}`}
+          style={{ flex: 1, minHeight: 0, width: "100%" }}
+        >
+          <Stack
+            gap={ieltsWrittenTaskSplit ? 0 : 8}
+            className="runner-ielts-questions-pane"
+            style={{
+              minWidth: 0,
+              width: "100%",
+              ...(ieltsWrittenTaskSplit ? { flex: 1, minHeight: 0, height: "100%", overflow: "hidden" } : {}),
+            }}
+          >
+            {scopeHeading("main")}
+            {questionStack}
+          </Stack>
         </Box>
       ) : (
         <Stack gap={8} style={{ flex: 1, minHeight: 0 }}>
@@ -1633,6 +1697,29 @@ export function IeltsRunner(props: TestRunnerProps) {
       { navInRightColumn: Boolean(toeicGroupSplit && current.block) || (toeicStackedChrome && splitWorkspace) },
     )
   ) : null;
+
+  const ieltsCardFooter = ieltsStackedChrome && !confirming ? (pageNav ?? earlyFinishAction ?? undefined) : undefined;
+
+  const stackedChromeResponsiveStyle = `
+        .runner-toefl-chrome .runner-toefl-timer-toggle:hover {
+          background: color-mix(in srgb, var(--mantine-color-white) 14%, transparent) !important;
+          color: var(--mantine-color-white) !important;
+        }
+        .runner-toefl-chrome .runner-toefl-timer-toggle:active {
+          background: color-mix(in srgb, var(--mantine-color-white) 22%, transparent) !important;
+        }
+        @media (max-width: 767px) {
+          .runner-workspace-split {
+            grid-template-columns: 1fr !important;
+            overflow: auto !important;
+          }
+          .runner-reading,
+          .runner-questions {
+            height: auto !important;
+            max-height: none !important;
+          }
+        }
+      `;
 
   const runnerModals = (
     <>
@@ -1654,7 +1741,7 @@ export function IeltsRunner(props: TestRunnerProps) {
           </Group>
         </Stack>
       </Modal>
-      {confirming && !toeicStackedChrome && (
+      {confirming && (
         <ConfirmDialog
           open
           title="Submit your answers?"
@@ -1664,7 +1751,11 @@ export function IeltsRunner(props: TestRunnerProps) {
           busy={submitting}
           error={submitError}
           onConfirm={onSubmit}
-          onClose={() => setConfirming(false)}
+          onClose={() => {
+            if (!submitting) {
+              setConfirming(false);
+            }
+          }}
         >
           {submitSummary}
         </ConfirmDialog>
@@ -1699,36 +1790,61 @@ export function IeltsRunner(props: TestRunnerProps) {
             beforeWorkspace={(
               <>
                 {alerts}
-                {audioListenBanner}
                 {hiddenGateAudio}
                 {introAudioNode}
+                {scopeBedAudioNode}
               </>
             )}
           >
-            {confirming ? toeicFinishPane : taskPane}
+            {taskPane}
           </ToeflTakeShell>
         </Box>
         {runnerModals}
-        <style>{`
-        .runner-toefl-chrome .runner-toefl-timer-toggle:hover {
-          background: color-mix(in srgb, var(--mantine-color-white) 14%, transparent) !important;
-          color: var(--mantine-color-white) !important;
-        }
-        .runner-toefl-chrome .runner-toefl-timer-toggle:active {
-          background: color-mix(in srgb, var(--mantine-color-white) 22%, transparent) !important;
-        }
-        @media (max-width: 767px) {
-          .runner-workspace-split {
-            grid-template-columns: 1fr !important;
-            overflow: auto !important;
-          }
-          .runner-reading,
-          .runner-questions {
-            height: auto !important;
-            max-height: none !important;
-          }
-        }
-      `}</style>
+        <style>{stackedChromeResponsiveStyle}</style>
+      </Box>
+    );
+  }
+
+  if (ieltsStackedChrome) {
+    return (
+      <Box
+        ref={top}
+        data-runner-layout="ielts"
+        data-ielts-take-chrome={demoMode ? "demo" : "live"}
+        style={{
+          minHeight: "100vh",
+          height: "100vh",
+          display: "flex",
+          flexDirection: "column",
+          background: "var(--color-page)",
+          overflow: "hidden",
+        }}
+      >
+        <Box style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+          <ToeflTakeShell
+            layout="ielts"
+            embedded
+            fillHeight
+            cardFooter={ieltsCardFooter}
+            demoNav={ieltsSideNav}
+            demoCardFill={demoMode}
+            headerCenter={headerCenterNode}
+            headerLeading={headerLeading}
+            headerChildren={headerTimers}
+            beforeWorkspace={(
+              <>
+                {alerts}
+                {hiddenGateAudio}
+                {introAudioNode}
+                {scopeBedAudioNode}
+              </>
+            )}
+          >
+            {taskPane}
+          </ToeflTakeShell>
+        </Box>
+        {runnerModals}
+        <style>{stackedChromeResponsiveStyle}</style>
       </Box>
     );
   }
@@ -1745,7 +1861,7 @@ export function IeltsRunner(props: TestRunnerProps) {
         overflow: "hidden",
       }}
     >
-      <TakeHeader center={headerAudioNode}>
+      <TakeHeader center={headerCenterNode}>
         {headerTimers}
       </TakeHeader>
       <Box
@@ -1761,7 +1877,9 @@ export function IeltsRunner(props: TestRunnerProps) {
         }}
       >
         {alerts}
-        {audioListenBanner}
+        {hiddenGateAudio}
+        {introAudioNode}
+        {scopeBedAudioNode}
         {current && splitWorkspace ? taskPane : null}
         {current && !splitWorkspace ? (
           <Card maw={920} w="100%" mx="auto" shadow="sm" bg="white" className="runner-task-card" style={{ flex: "none" }}>
@@ -1810,15 +1928,3 @@ function groupSlotProgress(
   return { answered, total };
 }
 
-function HeaderAudio({ id, src, autoStart, autoStarted }: {
-  id: string;
-  src: string;
-  autoStart: boolean;
-  autoStarted: Set<string>;
-}) {
-  const [autoPlay] = useState(() => autoStart && !autoStarted.has(id));
-  useEffect(() => {
-    autoStarted.add(id);
-  }, [autoStarted, id]);
-  return <LimitedAudio src={src} limit={0} compact label="Audio" autoPlay={autoPlay} />;
-}

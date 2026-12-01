@@ -10,10 +10,11 @@ import type {
   TextRule,
 } from "@/entities/question/types";
 import type { AnswerMark } from "@/entities/attempt/types";
-import { blankIds } from "@/features/question-types/content";
+import { blankIds, blankKinds } from "@/features/question-types/content";
+import { inlineDropdownChoiceItems } from "@/features/question-types/engines/inline/sharedDropdownChoices";
 import { formatQuestionRange } from "@/features/question-types/numbering";
 import { engineOf, judgementText } from "@/features/question-types/registry";
-import { letter } from "@/shared/lib/format";
+import { letter, matchingOptionChoiceLabel } from "@/shared/lib/format";
 
 export type SheetRow = {
   key: string;
@@ -29,11 +30,21 @@ function itemsOf(value: unknown): Item[] {
   return Array.isArray(value) ? (value as Item[]) : [];
 }
 
-function optionText(list: Item[], id: string): string {
-  const index = list.findIndex((item) => item.id === id);
-  if (index < 0) return id ? EMPTY : "";
-  const text = (list[index].text ?? "").trim();
-  return text ? `${letter(index)} – ${text}` : letter(index);
+function choiceLabel(list: Item[], id: string): string {
+  const trimmed = id.trim();
+  if (!trimmed) return "";
+  const index = list.findIndex((item) => item.id === trimmed);
+  if (index < 0) return "";
+  const label = (list[index].text ?? "").trim();
+  return label ? `${letter(index)} – ${label}` : letter(index);
+}
+
+function matchingChoiceLabel(list: Item[], id: string, style?: MatchingOptions["optionLabelStyle"]): string {
+  const trimmed = id.trim();
+  if (!trimmed) return "";
+  const index = list.findIndex((item) => item.id === trimmed);
+  if (index < 0) return "";
+  return matchingOptionChoiceLabel(index, list[index]?.text ?? "", style);
 }
 
 function accepted(rule: unknown): string {
@@ -65,14 +76,38 @@ export function sheetRows(
   switch (engineOf(question.type)) {
     case "CHOICE": {
       const list = itemsOf(options);
-      return single(optionText(list, text(answer.optionId)), optionText(list, String(key.correctOptionId ?? "")));
+      return single(
+        choiceLabel(list, text(answer.optionId)) || EMPTY,
+        choiceLabel(list, String(key.correctOptionId ?? "")) || EMPTY,
+      );
     }
     case "MULTI_CHOICE": {
       const list = itemsOf(options);
       const selected = Array.isArray(answer.optionIds) ? (answer.optionIds as string[]) : [];
       const correct = (key.correctOptionIds as string[] | undefined) ?? [];
-      const letters = (ids: string[]) => list.map((item, index) => (ids.includes(item.id) ? letter(index) : "")).filter(Boolean).join(", ");
-      return single(letters(selected), letters(correct));
+      if (count > 1) {
+        return Array.from({ length: count }, (_, index) => {
+          const expectedId = correct[index] ?? "";
+          const givenId = selected[index] ?? "";
+          const slotMark = marks[expectedId] ?? marks[String(index)];
+          const mark: AnswerMark = slotMark
+            ?? (!givenId
+              ? "empty"
+              : expectedId
+                ? (givenId === expectedId ? "correct" : "wrong")
+                : (correct.includes(givenId) ? "correct" : "wrong"));
+          return {
+            key: expectedId || String(index),
+            label: String(start + index),
+            given: choiceLabel(list, givenId) || EMPTY,
+            expected: choiceLabel(list, expectedId) || EMPTY,
+            mark,
+          };
+        });
+      }
+      const letters = (ids: string[]) =>
+        ids.map((id) => choiceLabel(list, id)).filter(Boolean).join(", ");
+      return single(letters(selected) || EMPTY, letters(correct) || EMPTY);
     }
     case "JUDGEMENT": {
       const statements = (options as JudgementOptions | undefined)?.statements ?? [];
@@ -87,13 +122,19 @@ export function sheetRows(
       }));
     }
     case "INLINE": {
-      const choices = (options as InlineOptions | undefined)?.choices ?? {};
+      const inlineOptions = options as InlineOptions | undefined;
+      const dropdownBlanks = new Set(
+        blankKinds(question.promptContent)
+          .filter((item) => item.kind === "dropdown")
+          .map((item) => item.id),
+      );
       const given = (answer.blanks as Record<string, string> | undefined) ?? {};
       const expected = (key.blanks as Record<string, unknown> | undefined) ?? {};
       const show = (blankId: string, value: unknown) => {
-        const list = choices[blankId];
-        if (list?.length && typeof value === "string") {
-          return list.find((item) => item.id === value)?.text?.trim() || value;
+        if (dropdownBlanks.has(blankId) && inlineOptions && typeof value === "string" && value.trim()) {
+          const list = inlineDropdownChoiceItems(inlineOptions, blankId);
+          const label = choiceLabel(list, value);
+          if (label) return label;
         }
         return accepted(value) || text(value);
       };
@@ -113,8 +154,8 @@ export function sheetRows(
       return (matching?.left ?? []).map((item, index) => ({
         key: item.id,
         label: String(start + index),
-        given: optionText(right, given[item.id] ?? "") || EMPTY,
-        expected: optionText(right, expected[item.id] ?? "") || EMPTY,
+        given: matchingChoiceLabel(right, given[item.id] ?? "", matching?.optionLabelStyle) || EMPTY,
+        expected: matchingChoiceLabel(right, expected[item.id] ?? "", matching?.optionLabelStyle) || EMPTY,
         mark: markOf(item.id),
       }));
     }

@@ -4,26 +4,41 @@ import { createPortal } from "react-dom";
 import type { Item, OrderingOptions } from "@/entities/question/types";
 import { moveItem } from "../../content";
 import type { PlayerProps } from "../types";
-import { isOrderingSlotsMode, isOrderingWords } from "./orderingMode";
+import { isOrderingSlotsMode, isOrderingWords, mixOrderingBank } from "./orderingMode";
 
 const DRAG_THRESHOLD = 5;
-const FLIP_MS = 180;
+const FLIP_MS = 300;
+const FLIP_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 
-function cardStyle(words: boolean, hole: boolean, minWidth?: string): CSSProperties {
+function cardStyle(words: boolean, hole: boolean): CSSProperties {
+  if (words) {
+    return {
+      display: "inline-flex",
+      alignItems: "center",
+      boxSizing: "border-box",
+      height: 36,
+      maxWidth: "100%",
+      padding: "0 10px",
+      border: hole ? "1px dashed var(--color-field-border)" : "1px solid var(--color-field-border)",
+      borderRadius: "var(--mantine-radius-sm)",
+      background: hole ? "var(--mantine-color-gray-0)" : "var(--mantine-color-body)",
+      whiteSpace: "nowrap",
+      userSelect: "none",
+      touchAction: "none",
+    };
+  }
   return {
     display: "grid",
-    gridTemplateColumns: words ? "auto" : "auto minmax(0, 1fr)",
+    gridTemplateColumns: "auto minmax(0, 1fr)",
     gap: "var(--mantine-spacing-xs)",
-    alignItems: "center",
+    alignItems: "start",
     boxSizing: "border-box",
-    height: words ? 36 : undefined,
-    minHeight: words ? 36 : undefined,
-    padding: words ? "0 10px" : "var(--mantine-spacing-xs) var(--mantine-spacing-sm)",
-    border: hole ? "1px dashed var(--mantine-color-gray-5)" : "1px solid var(--mantine-color-gray-3)",
+    width: "100%",
+    minHeight: 44,
+    padding: "var(--mantine-spacing-xs) var(--mantine-spacing-sm)",
+    border: hole ? "1px dashed var(--color-field-border)" : "1px solid var(--color-field-border)",
     borderRadius: "var(--mantine-radius-sm)",
     background: hole ? "var(--mantine-color-gray-0)" : "var(--mantine-color-body)",
-    minWidth: minWidth ?? (words ? "auto" : 0),
-    whiteSpace: words ? "nowrap" : undefined,
     userSelect: "none",
     touchAction: "none",
   };
@@ -33,46 +48,74 @@ function chipStyle(hole: boolean, minWidth: string): CSSProperties {
   return {
     appearance: "none",
     font: "inherit",
-    color: "inherit",
+    color: hole ? "transparent" : "inherit",
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
     boxSizing: "border-box",
     height: 36,
-    width: hole ? 0 : minWidth,
-    minWidth: hole ? 0 : minWidth,
-    padding: hole ? 0 : "0 10px",
-    border: hole ? "0 solid transparent" : "1px solid var(--mantine-color-gray-3)",
+    width: minWidth,
+    minWidth,
+    maxWidth: "100%",
+    padding: "0 10px",
+    border: hole ? "1px dashed var(--color-field-border)" : "1px solid var(--color-field-border)",
     borderRadius: "var(--mantine-radius-sm)",
-    background: hole ? "transparent" : "var(--mantine-color-body)",
+    background: hole ? "var(--mantine-color-gray-0)" : "var(--mantine-color-body)",
     overflow: "hidden",
-    opacity: hole ? 0 : 1,
     cursor: "grab",
     whiteSpace: "nowrap",
     userSelect: "none",
     touchAction: "none",
     pointerEvents: hole ? "none" : undefined,
-    transition: `width ${FLIP_MS}ms ease, min-width ${FLIP_MS}ms ease, padding ${FLIP_MS}ms ease, opacity ${FLIP_MS}ms ease, border-width ${FLIP_MS}ms ease`,
   };
 }
 
-function slotStyle(over: boolean, minWidth: string): CSSProperties {
+function slotStyle(over: boolean, minWidth: string, words: boolean): CSSProperties {
+  if (words) {
+    return {
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
+      boxSizing: "border-box",
+      width: minWidth,
+      minWidth,
+      maxWidth: "100%",
+      height: 36,
+      padding: "0 8px",
+      borderBottom: `2px solid ${over ? "var(--mantine-color-iba-6)" : "var(--color-field-border)"}`,
+      borderRadius: 2,
+      background: over ? "var(--mantine-color-gray-0)" : "transparent",
+      verticalAlign: "middle",
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+    };
+  }
   return {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
+    display: "block",
+    width: "100%",
     boxSizing: "border-box",
-    width: minWidth,
-    minWidth,
-    height: 36,
-    padding: "0 8px",
-    borderBottom: `2px solid ${over ? "var(--mantine-color-iba-6)" : "var(--mantine-color-gray-5)"}`,
-    borderRadius: 2,
-    background: over ? "var(--mantine-color-gray-0)" : "transparent",
-    verticalAlign: "middle",
-    whiteSpace: "nowrap",
-    overflow: "hidden",
+    minHeight: 44,
+    padding: "var(--mantine-spacing-xs) var(--mantine-spacing-sm)",
+    border: `1px dashed ${over ? "var(--mantine-color-iba-6)" : "var(--color-field-border)"}`,
+    borderRadius: "var(--mantine-radius-sm)",
+    background: over ? "var(--mantine-color-gray-0)" : "var(--mantine-color-body)",
   };
+}
+
+function PartNumber({ value }: { value: number }) {
+  return (
+    <Text
+      component="span"
+      fw={700}
+      style={{ fontSize: "var(--type-body, 1rem)", lineHeight: 1.4, flex: "none" }}
+    >
+      {value}
+    </Text>
+  );
+}
+
+function stablePartNumbers(items: Item[]) {
+  return new Map(items.map((item, index) => [item.id, index + 1]));
 }
 
 function longestTokenWidth(texts: string[]) {
@@ -111,6 +154,68 @@ function hitClosest(
   return null;
 }
 
+function orderingInsertionIndex(
+  dataAttr: "data-ordering-item" | "data-ordering-bank",
+  orderedIds: string[],
+  dragId: string,
+  clientX: number,
+  clientY: number,
+  axis: "x" | "y",
+) {
+  const others = orderedIds.filter((id) => id !== dragId);
+  const entries = others.flatMap((id) => {
+    const el = document.querySelector(`[${dataAttr}="${CSS.escape(id)}"]`);
+    if (!(el instanceof HTMLElement)) {
+      return [];
+    }
+    return [{ id, rect: el.getBoundingClientRect() }];
+  });
+  if (entries.length === 0) {
+    return 0;
+  }
+  const ordered = [...entries].sort((left, right) => {
+    const rowDelta = left.rect.top - right.rect.top;
+    if (Math.abs(rowDelta) > 6) {
+      return rowDelta;
+    }
+    return left.rect.left - right.rect.left;
+  });
+  const indexInList = (id: string) => {
+    const index = others.indexOf(id);
+    return index < 0 ? others.length : index;
+  };
+
+  for (const entry of ordered) {
+    const { id, rect } = entry;
+    if (axis === "y") {
+      if (clientY < rect.top + rect.height / 2) {
+        return indexInList(id);
+      }
+      continue;
+    }
+    const inRow = clientY >= rect.top - 8 && clientY <= rect.bottom + 8;
+    if (!inRow && clientY < rect.top) {
+      return indexInList(id);
+    }
+    if (inRow && clientX < rect.left + rect.width / 2) {
+      return indexInList(id);
+    }
+  }
+  return others.length;
+}
+
+function reorderToInsert<T extends { id: string }>(list: T[], dragId: string, insertAt: number): T[] {
+  const from = list.findIndex((item) => item.id === dragId);
+  if (from < 0) {
+    return list;
+  }
+  const dragged = list[from] as T;
+  const rest = list.filter((item) => item.id !== dragId);
+  const next = [...rest.slice(0, insertAt), dragged, ...rest.slice(insertAt)];
+  const unchanged = next.length === list.length && next.every((item, index) => item.id === list[index]?.id);
+  return unchanged ? list : next;
+}
+
 function trackPointer(
   pointerId: number,
   onMove: (event: PointerEvent) => void,
@@ -136,7 +241,7 @@ function trackPointer(
   window.addEventListener("pointercancel", end);
 }
 
-function useFlip(ids: string[], enabled: boolean) {
+function useFlip(ids: string[], enabled: boolean, skipId?: string | null) {
   const nodes = useRef(new Map<string, HTMLElement>());
   const prev = useRef(new Map<string, DOMRect>());
 
@@ -149,28 +254,36 @@ function useFlip(ids: string[], enabled: boolean) {
   };
 
   useLayoutEffect(() => {
+    nodes.current.forEach((el, id) => {
+      if (skipId && id === skipId) {
+        return;
+      }
+      el.getAnimations?.().forEach((animation) => animation.cancel());
+      el.style.transform = "";
+    });
     const next = new Map<string, DOMRect>();
     nodes.current.forEach((el, id) => next.set(id, el.getBoundingClientRect()));
-    if (enabled) {
-      nodes.current.forEach((el, id) => {
-        const before = prev.current.get(id);
-        const after = next.get(id);
-        if (!before || !after) {
-          return;
-        }
-        const dx = before.left - after.left;
-        const dy = before.top - after.top;
-        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) {
-          return;
-        }
-        el.animate(
-          [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-          { duration: FLIP_MS, easing: "ease" },
-        );
-      });
-    }
+    nodes.current.forEach((el, id) => {
+      if (skipId && id === skipId) {
+        return;
+      }
+      const before = prev.current.get(id);
+      const after = next.get(id);
+      if (!before || !after) {
+        return;
+      }
+      const dx = before.left - after.left;
+      const dy = before.top - after.top;
+      if (!enabled || (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5)) {
+        return;
+      }
+      el.animate(
+        [{ transform: `translate3d(${dx}px, ${dy}px, 0)` }, { transform: "translate3d(0, 0, 0)" }],
+        { duration: FLIP_MS, easing: FLIP_EASING, fill: "both" },
+      );
+    });
     prev.current = next;
-  }, [ids.join("|"), enabled]);
+  }, [ids.join("|"), enabled, skipId]);
 
   return bind;
 }
@@ -183,6 +296,7 @@ function DragGhost({
   height,
   offsetX,
   offsetY,
+  words = true,
 }: {
   text: string;
   x: number;
@@ -191,6 +305,7 @@ function DragGhost({
   height: number;
   offsetX: number;
   offsetY: number;
+  words?: boolean;
 }) {
   return createPortal(
     <Box
@@ -199,20 +314,25 @@ function DragGhost({
         left: x - offsetX,
         top: y - offsetY,
         width,
-        height,
+        height: words ? height : "auto",
+        minHeight: words ? undefined : height,
+        maxWidth: words ? width : "min(100vw - 32px, 40rem)",
         zIndex: 4000,
         pointerEvents: "none",
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "0 10px",
-        border: "1px solid var(--mantine-color-gray-4)",
+        display: words ? "inline-flex" : "block",
+        alignItems: words ? "center" : undefined,
+        justifyContent: words ? "center" : undefined,
+        boxSizing: "border-box",
+        padding: words ? "0 10px" : "var(--mantine-spacing-xs) var(--mantine-spacing-sm)",
+        border: "1px solid var(--color-field-border)",
         borderRadius: "var(--mantine-radius-sm)",
         background: "var(--mantine-color-body)",
         boxShadow: "0 8px 24px color-mix(in srgb, var(--mantine-color-dark-9) 18%, transparent)",
-        whiteSpace: "nowrap",
+        whiteSpace: words ? "nowrap" : "pre-wrap",
+        overflowWrap: words ? undefined : "anywhere",
         fontWeight: 500,
         fontSize: "var(--type-body, 1rem)",
+        lineHeight: 1.4,
       }}
     >
       {text}
@@ -227,7 +347,7 @@ export function OrderingPlayer({ question, answer, onAnswer, readOnly }: PlayerP
   const distractors = options.distractors ?? [];
   const words = isOrderingWords(options);
   const slotsMode = isOrderingSlotsMode(options);
-  const bankPool = [...items, ...distractors];
+  const bankPool = mixOrderingBank(items, distractors, `${question.id}-bank`);
   const byId = new Map(bankPool.map((item) => [item.id, item]));
 
   if (slotsMode) {
@@ -236,6 +356,7 @@ export function OrderingPlayer({ question, answer, onAnswer, readOnly }: PlayerP
         items={items}
         bankPool={bankPool}
         byId={byId}
+        words={words}
         prefix={options.prefix?.trim() ?? ""}
         suffix={options.suffix?.trim() ?? ""}
         answer={answer}
@@ -264,6 +385,7 @@ type Ghost = {
   height: number;
   offsetX: number;
   offsetY: number;
+  words?: boolean;
 };
 
 function ListPlayer({
@@ -284,7 +406,6 @@ function ListPlayer({
     saved.length === items.length
       ? saved.map((id) => items.find((item) => item.id === id)).filter((item): item is Item => Boolean(item))
       : items;
-  const numberById = new Map(items.map((item, index) => [item.id, index + 1]));
   const [draft, setDraft] = useState<Item[] | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [ghost, setGhost] = useState<Ghost | null>(null);
@@ -302,13 +423,21 @@ function ListPlayer({
     text: string;
   } | null>(null);
   const ordered = draft ?? fromAnswer;
-  const bindFlip = useFlip(ordered.map((item) => item.id), Boolean(dragId));
+  const partNumberById = useMemo(() => stablePartNumbers(items), [items]);
+  const bindFlip = useFlip(ordered.map((item) => item.id), true, dragId);
   const fromAnswerRef = useRef(fromAnswer);
   fromAnswerRef.current = fromAnswer;
+  const reorderRaf = useRef(0);
+  const pointerPoint = useRef<{ x: number; y: number } | null>(null);
 
   const commit = (next: Item[]) => onAnswer?.({ order: next.map((item) => item.id) });
 
   const finishDrag = (persist: boolean) => {
+    if (reorderRaf.current) {
+      cancelAnimationFrame(reorderRaf.current);
+      reorderRaf.current = 0;
+    }
+    pointerPoint.current = null;
     if (persist && draftRef.current) {
       commit(draftRef.current);
     }
@@ -320,28 +449,40 @@ function ListPlayer({
     setGhost(null);
   };
 
-  const moveToward = (clientX: number, clientY: number) => {
+  const applyReorderAtPointer = (clientX: number, clientY: number) => {
     const list = draftRef.current;
     const id = dragIdRef.current;
     if (!list || !id) {
       return;
     }
-    const from = list.findIndex((item) => item.id === id);
-    if (from < 0) {
+    const insertAt = orderingInsertionIndex(
+      "data-ordering-item",
+      list.map((item) => item.id),
+      id,
+      clientX,
+      clientY,
+      words ? "x" : "y",
+    );
+    const next = reorderToInsert(list, id, insertAt);
+    if (next === list) {
       return;
     }
-    const hit = hitClosest(clientX, clientY, "[data-ordering-item]", {
-      attr: "data-ordering-item",
-      value: id,
-    });
-    const hitId = hit?.getAttribute("data-ordering-item");
-    const to = hitId ? list.findIndex((item) => item.id === hitId) : from;
-    if (to < 0 || to === from) {
-      return;
-    }
-    const next = moveItem(list, from, to);
     draftRef.current = next;
     setDraft(next);
+  };
+
+  const scheduleReorder = (clientX: number, clientY: number) => {
+    pointerPoint.current = { x: clientX, y: clientY };
+    if (reorderRaf.current) {
+      return;
+    }
+    reorderRaf.current = requestAnimationFrame(() => {
+      reorderRaf.current = 0;
+      const point = pointerPoint.current;
+      if (point) {
+        applyReorderAtPointer(point.x, point.y);
+      }
+    });
   };
 
   const onPointerDown = (item: Item, event: ReactPointerEvent<HTMLElement>) => {
@@ -388,8 +529,9 @@ function ListPlayer({
           height: start.height,
           offsetX: start.offsetX,
           offsetY: start.offsetY,
+          words,
         });
-        moveToward(moveEvent.clientX, moveEvent.clientY);
+        scheduleReorder(moveEvent.clientX, moveEvent.clientY);
       },
       (_event, dropped) => finishDrag(dropped && Boolean(dragIdRef.current)),
     );
@@ -425,6 +567,7 @@ function ListPlayer({
                 cursor: readOnly ? undefined : hole ? "grabbing" : "grab",
                 listStyle: "none",
                 color: hole ? "transparent" : undefined,
+                flex: words ? "0 1 auto" : undefined,
               }}
               aria-label={readOnly ? undefined : `Drag or use arrow keys: “${item.text}”`}
               onKeyDown={(event) => {
@@ -439,11 +582,7 @@ function ListPlayer({
               }}
               onPointerDown={(event) => onPointerDown(item, event)}
             >
-              {!words ? (
-                <Text component="span" fw={700} style={{ fontSize: "var(--type-body, 1rem)", lineHeight: 1.4 }}>
-                  {numberById.get(item.id) ?? index + 1}
-                </Text>
-              ) : null}
+              {!words ? <PartNumber value={partNumberById.get(item.id) ?? 0} /> : null}
               <Text
                 component="span"
                 fw={500}
@@ -451,8 +590,10 @@ function ListPlayer({
                   fontSize: "var(--type-body, 1rem)",
                   lineHeight: 1.4,
                   minWidth: 0,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
+                  overflow: words ? "hidden" : "visible",
+                  textOverflow: words ? "ellipsis" : undefined,
+                  whiteSpace: words ? "nowrap" : "pre-wrap",
+                  overflowWrap: words ? undefined : "anywhere",
                 }}
               >
                 {item.text}
@@ -469,6 +610,7 @@ function SlotsPlayer({
   items,
   bankPool,
   byId,
+  words,
   prefix,
   suffix,
   answer,
@@ -478,6 +620,7 @@ function SlotsPlayer({
   items: Item[];
   bankPool: Item[];
   byId: Map<string, Item>;
+  words: boolean;
   prefix: string;
   suffix: string;
   answer: PlayerProps["answer"];
@@ -488,6 +631,7 @@ function SlotsPlayer({
   const slots = readOrder(answer, slotCount);
   const used = new Set(slots.filter((id): id is string => Boolean(id)));
   const tokenWidth = longestTokenWidth(bankPool.map((item) => item.text));
+  const bankNumberById = new Map(bankPool.map((item, index) => [item.id, index + 1]));
   const availableBank = useMemo(
     () => bankPool.filter((item) => !used.has(item.id)),
     [bankPool, slots],
@@ -514,9 +658,11 @@ function SlotsPlayer({
   } | null>(null);
 
   const bankIds = bankDraftIds ?? availableBank.map((item) => item.id);
-  const bindFlip = useFlip(bankIds, Boolean(drag));
+  const bindFlip = useFlip(bankIds, true, drag?.from === "bank" ? drag.id : null);
   const availableBankRef = useRef(availableBank);
   availableBankRef.current = availableBank;
+  const bankReorderRaf = useRef(0);
+  const bankPointer = useRef<{ x: number; y: number } | null>(null);
 
   const commitSlots = (next: Array<string | null>) => onAnswer?.({ order: next });
 
@@ -554,6 +700,11 @@ function SlotsPlayer({
         }
       }
     }
+    if (bankReorderRaf.current) {
+      cancelAnimationFrame(bankReorderRaf.current);
+      bankReorderRaf.current = 0;
+    }
+    bankPointer.current = null;
     dragRef.current = null;
     overSlotRef.current = null;
     bankDraftRef.current = null;
@@ -612,6 +763,7 @@ function SlotsPlayer({
           height: start.height,
           offsetX: start.offsetX,
           offsetY: start.offsetY,
+          words,
         });
         const slotHit = hitClosest(moveEvent.clientX, moveEvent.clientY, "[data-ordering-slot]");
         const slotIndex = slotHit ? Number(slotHit.getAttribute("data-ordering-slot")) : NaN;
@@ -619,18 +771,33 @@ function SlotsPlayer({
         overSlotRef.current = nextOver;
         setOverSlot(nextOver);
         if (dragRef.current?.from === "bank") {
-          const bankHit = hitClosest(moveEvent.clientX, moveEvent.clientY, "[data-ordering-bank]", {
-            attr: "data-ordering-bank",
-            value: dragRef.current.id,
-          });
-          const hitId = bankHit?.getAttribute("data-ordering-bank");
-          const list = bankDraftRef.current ?? availableBankRef.current.map((item) => item.id);
-          const from = list.indexOf(dragRef.current.id);
-          const to = hitId ? list.indexOf(hitId) : from;
-          if (from >= 0 && to >= 0 && from !== to) {
-            const next = moveItem(list, from, to);
-            bankDraftRef.current = next;
-            setBankDraftIds(next);
+          bankPointer.current = { x: moveEvent.clientX, y: moveEvent.clientY };
+          if (!bankReorderRaf.current) {
+            bankReorderRaf.current = requestAnimationFrame(() => {
+              bankReorderRaf.current = 0;
+              const point = bankPointer.current;
+              const dragging = dragRef.current;
+              if (!point || !dragging || dragging.from !== "bank") {
+                return;
+              }
+              const list = bankDraftRef.current ?? availableBankRef.current.map((item) => item.id);
+              const insertAt = orderingInsertionIndex(
+                "data-ordering-bank",
+                list,
+                dragging.id,
+                point.x,
+                point.y,
+                words ? "x" : "y",
+              );
+              const asItems = list.map((id) => ({ id }));
+              const nextItems = reorderToInsert(asItems, dragging.id, insertAt);
+              if (nextItems === asItems) {
+                return;
+              }
+              const next = nextItems.map((entry) => entry.id);
+              bankDraftRef.current = next;
+              setBankDraftIds(next);
+            });
           }
         }
       },
@@ -645,43 +812,59 @@ function SlotsPlayer({
     <Stack gap="md">
       {ghost ? <DragGhost {...ghost} /> : null}
       <Box
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          columnGap: "var(--mantine-spacing-md)",
-          rowGap: "var(--mantine-spacing-sm)",
-          fontSize: "var(--type-body, 1rem)",
-          lineHeight: "36px",
-        }}
+        style={
+          words
+            ? {
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              columnGap: "var(--mantine-spacing-md)",
+              rowGap: "var(--mantine-spacing-sm)",
+              fontSize: "var(--type-body, 1rem)",
+              lineHeight: "36px",
+            }
+            : {
+              display: "flex",
+              flexDirection: "column",
+              gap: "var(--mantine-spacing-xs)",
+              width: "100%",
+              fontSize: "var(--type-body, 1rem)",
+            }
+        }
       >
-        {prefix ? <Text component="span" fw={500}>{prefix}</Text> : null}
+        {prefix ? (
+          <Text component={words ? "span" : "p"} fw={500} mb={words ? undefined : 0}>
+            {prefix}
+          </Text>
+        ) : null}
         {slots.map((id, index) => {
           const item = id ? byId.get(id) : undefined;
           const draggingHere = drag?.from === "slot" && drag.index === index;
           return (
             <Box
               key={`slot-${index}`}
-              component="span"
+              component={words ? "span" : "div"}
               data-ordering-slot={index}
-              style={slotStyle(overSlot === index, tokenWidth)}
+              style={slotStyle(overSlot === index, tokenWidth, words)}
               aria-label={item ? `Slot ${index + 1}: ${item.text}` : `Slot ${index + 1}, empty`}
             >
               {item ? (
                 <UnstyledButton
                   disabled={readOnly}
                   style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
+                    display: words ? "inline-flex" : "block",
+                    alignItems: words ? "center" : undefined,
+                    justifyContent: words ? "center" : undefined,
                     width: "100%",
-                    height: "100%",
+                    height: words ? "100%" : "auto",
+                    minWidth: 0,
                     background: "transparent",
                     cursor: readOnly ? "default" : draggingHere ? "grabbing" : "grab",
                     opacity: draggingHere ? 0 : 1,
                     color: draggingHere ? "transparent" : undefined,
                     userSelect: "none",
                     touchAction: "none",
+                    textAlign: "start",
                   }}
                   onPointerDown={(event) => startPending(event, {
                     from: "slot",
@@ -690,51 +873,116 @@ function SlotsPlayer({
                     text: item.text,
                   })}
                 >
-                  <Text fw={500} component="span" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                  <Text
+                    fw={500}
+                    component="span"
+                    style={{
+                      overflow: words ? "hidden" : "visible",
+                      textOverflow: words ? "ellipsis" : undefined,
+                      whiteSpace: words ? "nowrap" : "pre-wrap",
+                      overflowWrap: words ? undefined : "anywhere",
+                      lineHeight: 1.4,
+                    }}
+                  >
                     {item.text}
                   </Text>
                 </UnstyledButton>
               ) : (
-                <Text c="dimmed" component="span" style={{ userSelect: "none" }} aria-hidden>
+                <Text
+                  c="dimmed"
+                  component="span"
+                  style={{ userSelect: "none" }}
+                  aria-hidden
+                >
                   {"\u00a0"}
                 </Text>
               )}
             </Box>
           );
         })}
-        {suffix ? <Text component="span" fw={500}>{suffix}</Text> : null}
+        {suffix ? (
+          <Text component={words ? "span" : "p"} fw={500} mb={words ? undefined : 0}>
+            {suffix}
+          </Text>
+        ) : null}
       </Box>
 
-      <Group gap="sm" wrap="wrap" aria-label="Word bank" data-ordering-bank-tray="">
-        {bankIds.map((id) => {
-          const item = byId.get(id);
-          if (!item) {
-            return null;
-          }
-          const hole = drag?.from === "bank" && drag.id === item.id;
-          return (
-            <Box
-              key={item.id}
-              ref={bindFlip(item.id)}
-              data-ordering-bank={item.id}
-              component="span"
-              style={{
-                ...chipStyle(hole, tokenWidth),
-                cursor: readOnly ? "default" : hole ? "grabbing" : "grab",
-                pointerEvents: readOnly ? "none" : undefined,
-              }}
-              aria-label={readOnly ? item.text : `Drag “${item.text}”`}
-              onPointerDown={
-                readOnly
-                  ? undefined
-                  : (event) => startPending(event, { from: "bank", id: item.id, text: item.text })
-              }
-            >
-              <Text fw={500} component="span">{item.text}</Text>
-            </Box>
-          );
-        })}
-      </Group>
+      {words ? (
+        <Group gap="sm" wrap="wrap" aria-label="Word bank" data-ordering-bank-tray="">
+          {bankIds.map((id) => {
+            const item = byId.get(id);
+            if (!item) {
+              return null;
+            }
+            const hole = drag?.from === "bank" && drag.id === item.id;
+            return (
+              <Box
+                key={item.id}
+                ref={bindFlip(item.id)}
+                data-ordering-bank={item.id}
+                component="span"
+                style={{
+                  ...chipStyle(hole, tokenWidth),
+                  cursor: readOnly ? "default" : hole ? "grabbing" : "grab",
+                  pointerEvents: readOnly ? "none" : undefined,
+                }}
+                aria-label={readOnly ? item.text : `Drag “${item.text}”`}
+                onPointerDown={
+                  readOnly
+                    ? undefined
+                    : (event) => startPending(event, { from: "bank", id: item.id, text: item.text })
+                }
+              >
+                <Text fw={500} component="span" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{item.text}</Text>
+              </Box>
+            );
+          })}
+        </Group>
+      ) : (
+        <Stack gap="xs" aria-label="Word bank" data-ordering-bank-tray="">
+          {bankIds.map((id) => {
+            const item = byId.get(id);
+            if (!item) {
+              return null;
+            }
+            const hole = drag?.from === "bank" && drag.id === item.id;
+            return (
+              <Box
+                key={item.id}
+                ref={bindFlip(item.id)}
+                data-ordering-bank={item.id}
+                style={{
+                  ...cardStyle(false, hole),
+                  cursor: readOnly ? "default" : hole ? "grabbing" : "grab",
+                  pointerEvents: readOnly ? "none" : undefined,
+                  color: hole ? "transparent" : undefined,
+                }}
+                aria-label={readOnly ? item.text : `Drag “${item.text}”`}
+                onPointerDown={
+                  readOnly
+                    ? undefined
+                    : (event) => startPending(event, { from: "bank", id: item.id, text: item.text })
+                }
+              >
+                <PartNumber value={bankNumberById.get(item.id) ?? 0} />
+                <Text
+                  component="span"
+                  fw={500}
+                  style={{
+                    fontSize: "var(--type-body, 1rem)",
+                    lineHeight: 1.4,
+                    minWidth: 0,
+                    whiteSpace: "pre-wrap",
+                    overflowWrap: "anywhere",
+                  }}
+                >
+                  {item.text}
+                </Text>
+              </Box>
+            );
+          })}
+        </Stack>
+      )}
     </Stack>
   );
 }

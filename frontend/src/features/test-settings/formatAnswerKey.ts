@@ -9,7 +9,7 @@ import type {
 } from "@/entities/question/types";
 import { blankIds } from "@/features/question-types/content";
 import { engineOf, judgementLabels, judgementText } from "@/features/question-types/registry";
-import { letter } from "@/shared/lib/format";
+import { letter, matchingAnswerKeyChoiceLabel } from "@/shared/lib/format";
 
 export type AnswerKeyLine = {
   number: number;
@@ -136,7 +136,9 @@ export function formatAnswerKeyLines(question: Question, startNumber = 1): Answe
           left.map((item) => {
             const rightId = pairs[item.id] ?? "";
             const rightIndex = right.findIndex((entry) => entry.id === rightId);
-            return rightIndex >= 0 ? letter(rightIndex) : "";
+            return rightIndex >= 0
+              ? matchingAnswerKeyChoiceLabel(rightIndex, right[rightIndex]?.text, matching?.optionLabelStyle)
+              : "";
           }),
         );
       }

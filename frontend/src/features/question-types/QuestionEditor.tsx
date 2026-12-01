@@ -3,8 +3,9 @@ import type { Question } from "@/entities/question/types";
 import type { ExamDisplayType } from "@/entities/test/types";
 import { SettingsSectionTitle } from "@/shared/ui/SettingsSectionTitle";
 import { ContentFeedEditor } from "./content/ContentFeedEditor";
-import { questionItems, questionPatch } from "./content/contentItems";
+import { contentItemFilled, questionItems, questionPatch } from "./content/contentItems";
 import { ENGINES } from "./engines";
+import { MatchingQuestionHeading, MatchingQuestionsList } from "./engines/matching/MatchingQuestionsEditor";
 import { engineOf } from "./registry";
 import { InstructionsField } from "./widgets/InstructionsField";
 
@@ -27,15 +28,27 @@ export function QuestionEditor({
   const ui = ENGINES[engine];
   const Content = ui.Content;
   const Answers = ui.Answers;
+  const matching = engine === "MATCHING";
+  const feedItems = matching
+    ? questionItems(question).filter((item) => {
+        if (item.kind !== "text") return true;
+        const listed = question.settings.content?.some((entry) => entry.id === item.id && entry.kind === "text");
+        return listed || contentItemFilled(item);
+      })
+    : questionItems(question);
 
   return (
     <Stack gap="sm" component="article">
       <ContentFeedEditor
         title="Вопрос"
         titleSize="lg"
-        items={questionItems(question)}
-        promptRequired={engine !== "WRITTEN" && engine !== "SPEAKING" && engine !== "CHOICE" && engine !== "MULTI_CHOICE"}
-        prompt={{
+        items={feedItems}
+        allowedKinds={matching ? ["text", "audio", "video", "image"] : undefined}
+        addToolbarAfterBefore={matching}
+        afterItems={matching ? <MatchingQuestionsList question={question} update={update} startNumber={startNumber} /> : undefined}
+        prompt={matching
+          ? { mode: ui.prompt, numberBlanks: false, startNumber }
+          : {
           mode: ui.prompt,
           numberBlanks: true,
           startNumber,
@@ -49,18 +62,29 @@ export function QuestionEditor({
                   ? "Пропуски в общем тексте"
                   : undefined,
         }}
+        promptRequired={
+          engine !== "WRITTEN"
+          && engine !== "SPEAKING"
+          && engine !== "CHOICE"
+          && engine !== "MULTI_CHOICE"
+          && engine !== "MATCHING"
+          && engine !== "ORDERING"
+        }
         beforeItems={(
-          <InstructionsField
-            value={question.settings.instructions}
-            onChange={(doc) => {
-              update({
-                settings: {
-                  ...question.settings,
-                  instructions: doc,
-                },
-              });
-            }}
-          />
+          <Stack gap="md">
+            <InstructionsField
+              value={question.settings.instructions}
+              onChange={(doc) => {
+                update({
+                  settings: {
+                    ...question.settings,
+                    instructions: doc,
+                  },
+                });
+              }}
+            />
+            {matching ? <MatchingQuestionHeading question={question} update={update} startNumber={startNumber} /> : null}
+          </Stack>
         )}
         onChange={(items) => update(questionPatch(items, question.settings))}
       />

@@ -43,7 +43,12 @@ export const TYPE_META: Record<QuestionType, TypeMeta> = {
   YES_NO: { label: "Yes / No", group: "choice", engine: "JUDGEMENT", hint: "По каждому утверждению: да или нет" },
   TRUE_FALSE_NOT_GIVEN: { label: "True / False / Not Given", group: "choice", engine: "JUDGEMENT", hint: "По каждому утверждению: верно, неверно или в тексте нет информации" },
   YES_NO_NOT_GIVEN: { label: "Yes / No / Not Given", group: "choice", engine: "JUDGEMENT", hint: "По каждому утверждению: да, нет или в тексте нет информации" },
-  SENTENCE_GAPS: { label: "Заполнить пропуск", group: "gaps", engine: "INLINE", hint: "Каждая строка – отдельное задание; в пропуск вписать, дописать или выбрать вариант" },
+  SENTENCE_GAPS: {
+    label: "Заполнить пропуск",
+    group: "gaps",
+    engine: "INLINE",
+    hint: "Список предложений в одном задании; у каждого пропуска свой номер; вписать, дописать или выбрать из списка",
+  },
   GAPPED_TEXT: { label: "Заполнить пропуски в общем тексте", group: "gaps", engine: "INLINE", hint: "Несколько пропусков в одном связном тексте: вписать, дописать или выбрать вариант" },
   SHORT_ANSWER: { label: "Короткий текстовый ответ", group: "gaps", engine: "TEXT_ANSWER", hint: "Слово, фраза, число, дата или время; проверка по ключу" },
   MATCHING: { label: "Сопоставление", group: "text", engine: "MATCHING", hint: "Сопоставить элементы двух колонок; справа можно оставить лишние" },

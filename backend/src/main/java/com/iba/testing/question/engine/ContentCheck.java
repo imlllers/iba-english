@@ -156,6 +156,32 @@ public final class ContentCheck {
         }
     }
 
+    public void optionalInstructionAudioId(String raw, String field) {
+        if (raw == null || raw.isBlank()) {
+            return;
+        }
+        shape(MEDIA_ID.matcher(raw.trim()).matches(), field, "Некорректный файл инструкции");
+    }
+
+    public boolean itemsContainAudio(JsonNode array) {
+        if (array == null || !array.isArray()) {
+            return false;
+        }
+        for (JsonNode item : array) {
+            if (!item.isObject()) {
+                continue;
+            }
+            if (!"audio".equals(item.path("kind").asText())) {
+                continue;
+            }
+            String mediaId = item.path("mediaId").asText("");
+            if (!mediaId.isBlank() && MEDIA_ID.matcher(mediaId).matches()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void contentItems(JsonNode array, String field) {
         shape(array != null && array.isArray(), field, "Содержимое: ожидается список");
         shape(array.size() <= MAX_CONTENT_ITEMS, field, "Содержимое: слишком много элементов");

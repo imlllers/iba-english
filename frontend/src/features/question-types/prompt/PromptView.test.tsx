@@ -75,6 +75,28 @@ describe("PromptView", () => {
     expect(screen.getByText("Second paragraph")).toBeTruthy();
   });
 
+  it("renders paragraph text inside blockquotes", () => {
+    const doc: Doc = {
+      type: "doc",
+      content: [{
+        type: "blockquote",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Quoted line one" }] },
+          { type: "paragraph", content: [{ type: "text", text: "Quoted line two" }] },
+        ],
+      }],
+    };
+    render(
+      <MantineProvider>
+        <PromptView doc={doc} />
+      </MantineProvider>,
+    );
+    const quote = document.querySelector("blockquote.iba-blockquote");
+    expect(quote).toBeTruthy();
+    expect(screen.getByText("Quoted line one")).toBeTruthy();
+    expect(screen.getByText("Quoted line two")).toBeTruthy();
+  });
+
   it("renders text inside table cells", () => {
     render(
       <MantineProvider>

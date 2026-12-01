@@ -15,6 +15,7 @@
   --color-text: var(--color-dark);
   --color-text-muted: color-mix(in srgb, var(--color-dark) 55%, transparent);
   --color-border: color-mix(in srgb, var(--color-dark) 20%, transparent);
+  --color-field-border: color-mix(in srgb, var(--color-dark) 52%, var(--color-white));
   --color-primary-hover-bg: color-mix(in srgb, var(--color-primary) 5%, transparent);
   --color-primary-hover-solid: color-mix(in srgb, var(--color-primary) 70%, transparent);
   --color-primary-pressed-bg: color-mix(in srgb, var(--color-primary) 15%, transparent);
@@ -112,4 +113,8 @@
   --runner-task-pad-y: var(--space-24);
   --runner-toeic-group-pad-x: var(--space-8);
   --runner-toeic-column-gap: 18px;
+  --runner-chrome-button-height: calc(2.625rem * var(--mantine-scale, 1));
+  --runner-chrome-button-height-sm: calc(2.25rem * var(--mantine-scale, 1));
+  --runner-ielts-pane-width: 70%;
+  --runner-ielts-split-columns: minmax(0, 1fr) minmax(0, 1fr);
 }

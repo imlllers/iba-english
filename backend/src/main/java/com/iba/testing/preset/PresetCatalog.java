@@ -35,9 +35,7 @@ public class PresetCatalog {
                         section("Reading", "READING", 60, true, true,
                                 parts(null, "Passage 1", "Passage 2", "Passage 3")),
                         section("Writing", "WRITING", 60, true, true,
-                                parts(null, "Task 1", "Task 2")),
-                        section("Speaking", "SPEAKING", 14, false, false,
-                                parts(null, "Part 1", "Part 2", "Part 3"))),
+                                parts(null, "Task 1", "Task 2"))),
                 settings);
     }
 
@@ -50,7 +48,7 @@ public class PresetCatalog {
         settings.put("autoAdvanceOnQuestionTimeout", true);
         settings.put("autoAdvanceOnPartTimeout", true);
         settings.put("pausePartTimerDuringAudio", false);
-        settings.put("questionNumberFormat", "1.");
+        settings.put("questionNumberFormat", "none");
         settings.put("requireParticipantName", true);
         settings.put("requireParticipantEmail", true);
         return new ExamPreset(

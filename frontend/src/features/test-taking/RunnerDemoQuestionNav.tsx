@@ -1,12 +1,12 @@
 import { Box, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import type { AnswerData } from "@/entities/question/types";
 import type { ExamDisplayType, QuestionNumberFormat } from "@/entities/test/types";
-import { formatQuestionRange } from "@/features/question-types/numbering";
+import { navQuestionLabel } from "@/features/question-types/numbering";
 import { SettingsHint } from "@/shared/ui/SettingsHint";
 import type { ToeflPage } from "./layouts/toefl/toeflPages";
 import { navUnits } from "./navUnits";
 import type { RunnerPage } from "./runnerPages";
-import { buildNavSections, type NavGroup } from "./runnerNavGroups";
+import { buildNavSections, type NavGroup, type NavSection } from "./runnerNavGroups";
 
 type RunnerDemoQuestionNavProps = {
   pages: RunnerPage[];
@@ -18,6 +18,9 @@ type RunnerDemoQuestionNavProps = {
   canGoTo: (pageIndex: number) => boolean;
   onGoToPage: (page: RunnerPage) => void;
   onGoToSlot: (slot: number, within: RunnerPage[]) => void;
+  showDemoHint?: boolean;
+  isGroupLocked?: (group: NavGroup) => boolean;
+  isSectionLocked?: (section: NavSection) => boolean;
 };
 
 function sectionEntryPage(sectionPages: RunnerPage[], sectionId: string, useScopeIntros: boolean): RunnerPage | undefined {
@@ -52,12 +55,16 @@ export function RunnerDemoQuestionNav({
   canGoTo,
   onGoToPage,
   onGoToSlot,
+  showDemoHint = true,
+  isGroupLocked,
+  isSectionLocked,
 }: RunnerDemoQuestionNavProps) {
   const navSections = buildNavSections(pages);
-  const useScopeIntros = examType === "TOEIC";
+  const useSectionIntros = examType === "TOEIC" || examType === "IELTS";
+  const usePartIntros = examType === "TOEIC";
 
   const openPart = (group: NavGroup) => {
-    const page = partEntryPage(group, useScopeIntros);
+    const page = partEntryPage(group, usePartIntros);
     if (page) {
       onGoToPage(page);
     }
@@ -82,18 +89,24 @@ export function RunnerDemoQuestionNav({
       }}
     >
       <Stack gap="sm">
-        <SettingsHint>
-          Отображается только в демо-просмотре для перехода
-        </SettingsHint>
+        {showDemoHint ? (
+          <SettingsHint>
+            Отображается только в демо-просмотре для перехода
+          </SettingsHint>
+        ) : null}
         {navSections.map((section) => {
           const sectionPages = section.parts.flatMap((group) => group.pages);
           const sectionActive = Boolean(
             current
             && current.section.id === section.sectionId
-            && (current as ToeflPage).intro === "section",
+            && (useSectionIntros ? (current as ToeflPage).intro === "section" : true),
           );
+          const sectionLocked = Boolean(isSectionLocked?.(section));
           const openSection = () => {
-            const page = sectionEntryPage(sectionPages, section.sectionId, useScopeIntros);
+            if (sectionLocked) {
+              return;
+            }
+            const page = sectionEntryPage(sectionPages, section.sectionId, useSectionIntros);
             if (page) {
               onGoToPage(page);
             }
@@ -103,13 +116,14 @@ export function RunnerDemoQuestionNav({
               <UnstyledButton
                 className="runner-toefl-demo-nav-title"
                 onClick={openSection}
+                disabled={sectionLocked}
                 aria-current={sectionActive ? "true" : undefined}
               >
                 <Text
                   size="md"
                   fw={700}
                   ta="left"
-                  c={sectionActive ? "iba" : undefined}
+                  c={sectionLocked ? "dimmed" : sectionActive ? "iba" : undefined}
                   style={{ lineHeight: "var(--mantine-line-height-md)" }}
                 >
                   {section.title}
@@ -120,22 +134,29 @@ export function RunnerDemoQuestionNav({
                   current
                   && group.partId
                   && current.part?.id === group.partId
-                  && (current as ToeflPage).intro === "part",
+                    && (usePartIntros ? (current as ToeflPage).intro === "part" : false),
                 );
+                const groupLocked = Boolean(isGroupLocked?.(group));
                 const showPartTitle = group.partId != null;
                 return (
                   <Stack key={group.key} gap={2} pl={showPartTitle ? "md" : 0}>
                     {showPartTitle ? (
                       <UnstyledButton
                         className="runner-toefl-demo-nav-title"
-                        onClick={() => openPart(group)}
+                        onClick={() => {
+                          if (groupLocked) {
+                            return;
+                          }
+                          openPart(group);
+                        }}
+                        disabled={groupLocked}
                         aria-current={active ? "true" : undefined}
                       >
                         <Text
                           size="sm"
                           fw={active ? 700 : 600}
                           ta="left"
-                          c={active ? "iba" : undefined}
+                          c={groupLocked ? "dimmed" : active ? "iba" : undefined}
                           style={{ lineHeight: "var(--mantine-line-height-sm)" }}
                         >
                           {group.label}
@@ -160,7 +181,7 @@ export function RunnerDemoQuestionNav({
                             && focusSlot !== null
                             && focusSlot >= unit.start
                             && focusSlot <= unit.end;
-                          const label = formatQuestionRange(unit.start, unit.total, numberFormat);
+                          const label = navQuestionLabel(unit.start, unit.total, numberFormat);
                           return (
                             <Box component="li" key={unit.key}>
                               <UnstyledButton

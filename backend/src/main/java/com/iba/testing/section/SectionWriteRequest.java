@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 public record SectionWriteRequest(
         @NotBlank @Size(max = 200) String title,
         @Size(max = 4000) String instructions,
+        String instructionAudioId,
         @NotBlank String sectionType,
         Integer timeLimitMinutes,
         Integer timeLimitSeconds,

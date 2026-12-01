@@ -1,6 +1,7 @@
 import { Alert, Box, Button, Card, Group, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ACCESS_DATES_ENABLED } from "@/entities/test/settings";
+import { normalizeExamDisplayType } from "@/entities/test/settings";
 import type { PublicTest } from "@/entities/test/types";
 import { instructionHasContent, toInstructionDoc } from "@/features/question-types/content/instructionDoc";
 import { PromptView } from "@/features/question-types/prompt/PromptView";
@@ -8,7 +9,8 @@ import { formatDateTime } from "@/shared/lib/format";
 import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { PreventExamCopy } from "./PreventExamCopy";
 import { TakeCenteredPage } from "./TakeCenteredPage";
-import { TakeHeader } from "./TakeHeader";
+import { runnerLayoutOf, usesStackedTakeChrome } from "./layouts/runnerLayout";
+import { ToeflTakeShell } from "./layouts/toefl/ToeflTakeShell";
 import { TOEFL_CARD_CONTENT_TOP_OFFSET } from "./layouts/toefl/toeflCardLayout";
 
 type TestIntroProps = {
@@ -16,6 +18,7 @@ type TestIntroProps = {
   starting: boolean;
   error?: string;
   notice?: ReactNode;
+  submitLabel?: string;
   onStart: (name: string, email: string) => void;
 };
 
@@ -34,15 +37,16 @@ function toeflIntroTopInsetPx() {
   return Math.min(Math.max(40, vh), 120);
 }
 
-export function TestIntro({ test, starting, error, notice, onStart }: TestIntroProps) {
+export function TestIntro({ test, starting, error, notice, submitLabel = "Start test", onStart }: TestIntroProps) {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
-  const examType = test.settings.examType;
-  const stackedIntro = examType === "TOEFL" || examType === "TOEIC";
-  const runnerLayout = examType === "TOEIC" ? "toeic" : examType === "TOEFL" ? "toefl" : null;
+  const examType = normalizeExamDisplayType(test.settings?.examType, test.examPreset);
+  const stackedIntro = usesStackedTakeChrome(examType);
+  const runnerLayout = stackedIntro ? runnerLayoutOf(examType) : null;
+  const ieltsIntro = runnerLayout === "ielts";
   const needName = true;
   const needEmail = test.settings.requireParticipantEmail !== false;
   const firstNameError = stackedIntro && needName && submitted && !firstName.trim() ? "Enter your first name" : undefined;
@@ -58,7 +62,7 @@ export function TestIntro({ test, starting, error, notice, onStart }: TestIntroP
   const [compactToeflIntro, setCompactToeflIntro] = useState(false);
 
   useLayoutEffect(() => {
-    if (!stackedIntro) {
+    if (!stackedIntro || ieltsIntro) {
       return;
     }
     const card = introCardRef.current;
@@ -80,7 +84,7 @@ export function TestIntro({ test, starting, error, notice, onStart }: TestIntroP
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [stackedIntro, test.title, test.description, notice, needEmail, focusLimit, error, starting]);
+  }, [stackedIntro, ieltsIntro, test.title, test.description, notice, needEmail, focusLimit, error, starting]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -180,19 +184,23 @@ export function TestIntro({ test, starting, error, notice, onStart }: TestIntroP
         <Alert color="red" variant="light" role="alert">{error}</Alert>
       )}
       <Button type="submit" loading={starting} fullWidth mt={4}>
-        {starting ? "Preparing…" : "Start test"}
+        {starting ? "Preparing…" : submitLabel}
       </Button>
     </>
+  );
+
+  const stackedIntroInner = (
+    <Stack gap="md">
+      {introCopy}
+      {identityFields}
+    </Stack>
   );
 
   const formBody = stackedIntro ? (
     <Stack gap="xl" w="100%">
       {toeflSectionTitle}
       <Box maw="var(--runner-toefl-centered-pane-max)" mx="auto" w="100%">
-        <Stack gap="md">
-          {introCopy}
-          {identityFields}
-        </Stack>
+        {stackedIntroInner}
       </Box>
     </Stack>
   ) : (
@@ -207,75 +215,28 @@ export function TestIntro({ test, starting, error, notice, onStart }: TestIntroP
 
   if (stackedIntro && runnerLayout) {
     return (
-      <Box
-        data-runner-layout={runnerLayout}
-        style={{
-          minHeight: "100vh",
-          height: "100vh",
-          display: "flex",
-          flexDirection: "column",
-          background: "var(--color-page)",
-          overflow: "hidden",
-        }}
+      <ToeflTakeShell
+        layout={runnerLayout}
+        centerContent={!ieltsIntro}
+        fillHeight
+        fullWorkspace={ieltsIntro}
+        ieltsTakeChrome={ieltsIntro ? "live" : undefined}
       >
         <PreventExamCopy />
         <Box
-          component="main"
-          id="main"
-          style={{
-            flex: 1,
-            minHeight: 0,
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            paddingBlock: "var(--space-16)",
-            paddingInline: "var(--space-16)",
-          }}
+          ref={introCardRef}
+          component="form"
+          data-take-intro
+          w="100%"
+          noValidate
+          onSubmit={submit}
+          style={ieltsIntro ? undefined : { paddingTop: compactToeflIntro ? undefined : TOEFL_CARD_CONTENT_TOP_OFFSET }}
         >
-          <Box
-            className="runner-toefl-workspace"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              width: "100%",
-              maxWidth: "var(--runner-toefl-card-max)",
-              marginInline: "auto",
-              display: "flex",
-              flexDirection: "column",
-            }}
-          >
-            <TakeHeader variant="stacked" tone="iba" />
-            <Card
-              ref={introCardRef}
-              component="form"
-              data-take-intro
-              w="100%"
-              shadow="sm"
-              bg="white"
-              className="runner-task-card"
-              noValidate
-              style={{
-                flex: 1,
-                minHeight: 0,
-                display: "flex",
-                flexDirection: "column",
-                overflow: "auto",
-                borderTopLeftRadius: 0,
-                borderTopRightRadius: 0,
-              }}
-              onSubmit={submit}
-            >
-              <Box
-                ref={introBodyRef}
-                w="100%"
-                style={{ paddingTop: compactToeflIntro ? undefined : TOEFL_CARD_CONTENT_TOP_OFFSET }}
-              >
-                {formBody}
-              </Box>
-            </Card>
+          <Box ref={introBodyRef} w="100%">
+            {formBody}
           </Box>
         </Box>
-      </Box>
+      </ToeflTakeShell>
     );
   }
 

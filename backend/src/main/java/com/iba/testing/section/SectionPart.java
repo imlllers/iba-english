@@ -30,6 +30,9 @@ public class SectionPart {
     @Column(nullable = false)
     private String instructions;
 
+    @Column(name = "instruction_audio_id")
+    private UUID instructionAudioId;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
     private JsonNode items;
@@ -83,6 +86,14 @@ public class SectionPart {
 
     public void setInstructions(String instructions) {
         this.instructions = instructions;
+    }
+
+    public UUID getInstructionAudioId() {
+        return instructionAudioId;
+    }
+
+    public void setInstructionAudioId(UUID instructionAudioId) {
+        this.instructionAudioId = instructionAudioId;
     }
 
     public JsonNode getItems() {

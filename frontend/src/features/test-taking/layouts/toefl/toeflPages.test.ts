@@ -173,7 +173,40 @@ describe("withPartExampleIntros", () => {
 });
 
 describe("withScopeIntroPages", () => {
-  it("adds part intro even when part has no instructions", () => {
+  it("skips part intro when partIntro is false", () => {
+    const section: PublicSection = {
+      id: "s1",
+      title: "Listening",
+      instructions: "",
+      orderIndex: 0,
+      sectionType: "LISTENING",
+      timeLimitMinutes: null,
+      parts: [{ id: "p1", title: "Section 1", instructions: "", orderIndex: 0, oneQuestionPerPage: true }],
+      questions: [{ ...question("q1"), partId: "p1" }],
+    };
+    const base = buildRunnerPages([section], { oneQuestionPerPage: true, examType: "IELTS" });
+    const pages = withScopeIntroPages(base, { alwaysSectionIntro: true, partIntro: false });
+    expect(pages.some((page) => page.intro === "section")).toBe(true);
+    expect(pages.some((page) => page.intro === "part")).toBe(false);
+  });
+
+  it("adds section intro for alwaysSectionIntro without section content", () => {
+    const section: PublicSection = {
+      id: "s1",
+      title: "Listening",
+      instructions: "",
+      orderIndex: 0,
+      sectionType: "LISTENING",
+      timeLimitMinutes: null,
+      parts: [{ id: "p1", title: "Section 1", instructions: "", orderIndex: 0, oneQuestionPerPage: true }],
+      questions: [{ ...question("q1"), partId: "p1" }],
+    };
+    const base = buildRunnerPages([section], { oneQuestionPerPage: true, examType: "IELTS" });
+    const pages = withScopeIntroPages(base, { alwaysSectionIntro: true });
+    expect(pages.find((page) => page.intro === "section")).toBeDefined();
+  });
+
+  it("skips part intro when part has no instruction audio", () => {
     const section: PublicSection = {
       id: "s1",
       title: "Listening",
@@ -196,9 +229,63 @@ describe("withScopeIntroPages", () => {
     };
     const base = buildRunnerPages([section], { oneQuestionPerPage: true, examType: "TOEIC" });
     const pages = withScopeIntroPages(base);
+    expect(pages.some((page) => page.intro === "part")).toBe(false);
+  });
+
+  it("adds part intro when part has instruction audio", () => {
+    const section: PublicSection = {
+      id: "s1",
+      title: "Listening",
+      instructions: "",
+      orderIndex: 0,
+      sectionType: "LISTENING",
+      timeLimitMinutes: null,
+      parts: [
+        {
+          id: "p1",
+          title: "Part 1",
+          instructions: "",
+          instructionAudioId: "audio-1",
+          orderIndex: 0,
+          oneQuestionPerPage: true,
+        },
+      ],
+      questions: [
+        { ...question("q1"), partId: "p1" },
+      ],
+    };
+    const base = buildRunnerPages([section], { oneQuestionPerPage: true, examType: "TOEIC" });
+    const pages = withScopeIntroPages(base);
     const partIntro = pages.find((page) => page.intro === "part");
     expect(partIntro).toBeDefined();
     expect(partIntro?.part?.title).toBe("Part 1");
     expect(partIntro?.questions).toHaveLength(0);
+  });
+
+  it("does not add part intro for content feed audio only", () => {
+    const section: PublicSection = {
+      id: "s1",
+      title: "Listening",
+      instructions: "",
+      orderIndex: 0,
+      sectionType: "LISTENING",
+      timeLimitMinutes: null,
+      parts: [
+        {
+          id: "p1",
+          title: "Part 1",
+          instructions: "",
+          orderIndex: 0,
+          oneQuestionPerPage: true,
+          items: [{ id: "a1", kind: "audio", mediaId: "audio-1" }],
+        },
+      ],
+      questions: [
+        { ...question("q1"), partId: "p1" },
+      ],
+    };
+    const base = buildRunnerPages([section], { oneQuestionPerPage: true, examType: "TOEIC" });
+    const pages = withScopeIntroPages(base);
+    expect(pages.some((page) => page.intro === "part")).toBe(false);
   });
 });

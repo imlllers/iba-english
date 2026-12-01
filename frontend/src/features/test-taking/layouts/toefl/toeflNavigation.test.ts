@@ -30,4 +30,14 @@ describe("toeflAllowChromeNext", () => {
       introAudioCount: 1,
     })).toBe(false);
   });
+
+  it("blocks Next when scope intro audio has not finished", () => {
+    expect(toeflAllowChromeNext({
+      ...base,
+      speakingAutoFlow: false,
+      intro: "part",
+      introAudioCount: 1,
+      introAudioPending: true,
+    })).toBe(false);
+  });
 });

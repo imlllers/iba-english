@@ -6,12 +6,14 @@ import type { ExamDisplayType, PartExample, SectionPart, SectionType } from "@/e
 import { emptyPartExample } from "@/features/question-types/content/partExample";
 import { ContentFeedEditor } from "@/features/question-types/content/ContentFeedEditor";
 import { scopeItems } from "@/features/question-types/content/contentItems";
+import { sectionBlocksPartContentAudio } from "@/features/question-types/content/scopeContentAudio";
 import { serializeInstructionDoc, toInstructionDoc } from "@/features/question-types/content/instructionDoc";
 import { InstructionsField } from "@/features/question-types/widgets/InstructionsField";
 import type { PartInput } from "@/features/tests/testsApi";
 import { errorMessage } from "@/shared/api/client";
 import { Icon } from "@/shared/ui/Icon";
 import { Select } from "@/shared/ui/Select";
+import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { MaterialLivePreview } from "./MaterialLivePreview";
 import { PartExampleEditor } from "./PartExampleEditor";
 
@@ -20,6 +22,10 @@ type PartFormProps = {
   alone: boolean;
   examType?: ExamDisplayType;
   sectionType?: SectionType | null;
+  sectionTitle?: string;
+  sectionInstructions?: Doc;
+  sectionItems?: ContentItem[];
+  speakingAutoFlow?: boolean | null;
   defaultOneQuestionPerPage?: boolean;
   focused?: boolean;
   onActivate?: () => void;
@@ -32,6 +38,10 @@ export function PartForm({
   alone,
   examType = "CUSTOM",
   sectionType = null,
+  sectionTitle = "",
+  sectionInstructions,
+  sectionItems = [],
+  speakingAutoFlow = null,
   defaultOneQuestionPerPage = true,
   focused = false,
   onActivate,
@@ -40,7 +50,9 @@ export function PartForm({
 }: PartFormProps) {
   const [title, setTitle] = useState(part.title);
   const [instructions, setInstructions] = useState<Doc>(() => toInstructionDoc(part.instructions));
+  const [instructionAudioId, setInstructionAudioId] = useState<string | null>(() => part.instructionAudioId ?? null);
   const [items, setItems] = useState<ContentItem[]>(() => scopeItems(part));
+  const sectionHasBedAudio = sectionBlocksPartContentAudio(sectionItems);
   const [oneQuestionPerPage, setOneQuestionPerPage] = useState<boolean | null>(() => part.oneQuestionPerPage ?? null);
   const [example, setExample] = useState<PartExample | null>(() => part.example ?? null);
   const [error, setError] = useState("");
@@ -52,6 +64,7 @@ export function PartForm({
   useEffect(() => {
     setTitle(part.title);
     setInstructions(toInstructionDoc(part.instructions));
+    setInstructionAudioId(part.instructionAudioId ?? null);
     setItems(scopeItems(part));
     setOneQuestionPerPage(part.oneQuestionPerPage ?? null);
     setExample(part.example ?? null);
@@ -60,18 +73,21 @@ export function PartForm({
   const persist = (patch: Partial<{
     title: string;
     instructions: Doc;
+    instructionAudioId: string | null;
     items: ContentItem[];
     oneQuestionPerPage: boolean | null;
     example: PartExample | null;
   }>) => {
     const nextTitle = patch.title ?? title;
     const nextInstructions = patch.instructions ?? instructions;
+    const nextInstructionAudio = patch.instructionAudioId !== undefined ? patch.instructionAudioId : instructionAudioId;
     const nextItems = patch.items ?? items;
     const nextOne = patch.oneQuestionPerPage !== undefined ? patch.oneQuestionPerPage : oneQuestionPerPage;
     const nextExample = patch.example !== undefined ? patch.example : example;
     const next: PartInput = {
       title: nextTitle,
       instructions: serializeInstructionDoc(nextInstructions),
+      instructionAudioId: nextInstructionAudio,
       timeLimitMinutes: part.timeLimitMinutes ?? null,
       timeLimitSeconds: part.timeLimitSeconds ?? null,
       oneQuestionPerPage: nextOne,
@@ -150,6 +166,12 @@ export function PartForm({
             <InstructionsField
               label="Инструкция"
               value={instructions}
+              instructionAudioId={instructionAudioId}
+              instructionAudioHint="Играет один раз на странице части, до заданий"
+              onInstructionAudioChange={(next) => {
+                setInstructionAudioId(next);
+                persist({ instructionAudioId: next });
+              }}
               onChange={(doc) => {
                 setInstructions(doc);
                 persist({ instructions: doc });
@@ -160,6 +182,7 @@ export function PartForm({
             title="Контент к части"
             titleSize="lg"
             items={items}
+            allowedKinds={sectionHasBedAudio ? ["text", "video", "image"] : undefined}
             onChange={(next) => {
               setItems(next);
               persist({ items: next });
@@ -177,6 +200,15 @@ export function PartForm({
               ) : null
             }
           />
+          {sectionHasBedAudio ? (
+            <SettingsHint>
+              Аудио в контенте части недоступно, пока у секции уже есть аудио в контенте
+            </SettingsHint>
+          ) : (
+            <SettingsHint>
+              Аудио в ленте – фон на всю часть, если у секции нет своего фона
+            </SettingsHint>
+          )}
           {showExample && example ? (
             <PartExampleEditor
               example={example}
@@ -202,6 +234,10 @@ export function PartForm({
         examType={examType}
         previewScope="part"
         sectionType={sectionType}
+        sectionTitle={sectionTitle}
+        sectionInstructions={sectionInstructions}
+        sectionItems={sectionItems}
+        speakingAutoFlow={speakingAutoFlow}
       />
     </Stack>
   );
