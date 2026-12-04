@@ -34,6 +34,7 @@ public interface TestAttemptRepository extends JpaRepository<TestAttempt, UUID> 
             select a from TestAttempt a
             where a.testVersion.test.owner.id = :ownerId
               and (:testId is null or a.testVersion.test.id = :testId)
+              and (:accessId is null or a.testAccess.id = :accessId)
               and (:status is null or a.status = :status)
               and (:level is null or a.scaleLevel = :level)
               and (
@@ -43,7 +44,7 @@ public interface TestAttemptRepository extends JpaRepository<TestAttempt, UUID> 
                 or lower(a.testVersion.test.title) like lower(concat('%', :q, '%'))
               )
             """)
-    Page<TestAttempt> searchForOwner(UUID ownerId, UUID testId, AttemptStatus status, String level, String q, Pageable pageable);
+    Page<TestAttempt> searchForOwner(UUID ownerId, UUID testId, UUID accessId, AttemptStatus status, String level, String q, Pageable pageable);
 
     long countByStatusAndTestVersionTestOwnerId(AttemptStatus status, UUID ownerId);
 
@@ -58,6 +59,8 @@ public interface TestAttemptRepository extends JpaRepository<TestAttempt, UUID> 
     long countByTestVersionTestIdAndStatusNot(UUID testId, AttemptStatus status);
 
     long countByTestVersionTestIdAndStatus(UUID testId, AttemptStatus status);
+
+    java.util.List<TestAttempt> findByStatus(AttemptStatus status);
 
     @Query("""
             select a.testVersion.test.owner.id, count(a) from TestAttempt a

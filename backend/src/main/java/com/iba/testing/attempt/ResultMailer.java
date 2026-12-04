@@ -182,7 +182,7 @@ public class ResultMailer {
                 + "<tr><td align=\"center\">"
                 + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;"
                 + "font-family:Montserrat,Arial,sans-serif;color:#1c1d1e;font-size:15px;line-height:22px;\">"
-                + "<tr><td style=\"background:#164aa1;padding:15px 24px;\"><img src=\"cid:logo\" alt=\"IBA Institute\" height=\"34\" style=\"display:block;height:34px;border:0;\"></td></tr>"
+                + "<tr><td style=\"background:#164aa1;padding:15px 24px;\"><img src=\"cid:logo\" alt=\"IBA Institute\" height=\"36\" style=\"display:block;height:36px;border:0;\"></td></tr>"
                 + "<tr><td style=\"padding:24px;\">"
                 + "<p style=\"margin:0 0 8px;\">" + escape(greeting) + "</p>"
                 + "<p style=\"margin:0 0 16px;font-size:20px;line-height:30px;font-weight:700;\">Результат теста «" + escape(title) + "»</p>"

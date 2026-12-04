@@ -2,7 +2,6 @@ import { Alert, Button, Stack, Table, Text, TextInput } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ACCESS_DATES_ENABLED, DISABLED_SUFFIX } from "@/entities/test/settings";
 import type { AccessStatus, TestSummary } from "@/entities/test/types";
 import { adminApi } from "@/features/admin/adminApi";
 import { errorMessage } from "@/shared/api/client";
@@ -70,9 +69,9 @@ export function AdminTestsPage() {
           options={[
             { value: "", label: "Все статусы" },
             { value: "DRAFT", label: "Черновик" },
-            { value: "SCHEDULED", label: ACCESS_DATES_ENABLED ? "Запланирован" : "Запланирован" + DISABLED_SUFFIX, disabled: !ACCESS_DATES_ENABLED },
-            { value: "OPEN", label: "Доступ открыт" },
-            { value: "CLOSED", label: "Доступ закрыт" },
+            { value: "SCHEDULED", label: "Запланирован" },
+            { value: "OPEN", label: "Идёт" },
+            { value: "CLOSED", label: "Завершён" },
           ]}
         />
       </FilterBar>

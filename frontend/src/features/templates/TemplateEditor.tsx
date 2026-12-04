@@ -577,7 +577,7 @@ function SectionDialog({ section, creating, settings, onClose, onSave }: {
 
         <Group justify="flex-end" gap="md">
           <Button variant="default" onClick={onClose}>Отмена</Button>
-          <Button onClick={save}>Готово</Button>
+          <Button onClick={save}>Сохранить</Button>
         </Group>
       </Stack>
     </Modal>

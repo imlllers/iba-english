@@ -11,7 +11,6 @@ public class AppProperties {
     private String frontendOrigin = "http://localhost:5173";
     private Admin admin = new Admin();
     private Mail mail = new Mail();
-
     public String getCorsOrigins() {
         return corsOrigins;
     }

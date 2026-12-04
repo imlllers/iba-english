@@ -1,4 +1,5 @@
-import { createTheme, type CSSVariablesResolver, type MantineColorsTuple } from "@mantine/core";
+import { createTheme, type CSSVariablesResolver, type MantineColorsTuple, type MantineTheme } from "@mantine/core";
+import type { DateTimePickerProps } from "@mantine/dates";
 import { PasswordVisibilityIcon } from "@/shared/ui/PasswordVisibilityIcon";
 
 const iba: MantineColorsTuple = [
@@ -89,7 +90,15 @@ export const ibaTheme = createTheme({
       },
     },
     ActionIcon: {
-      defaultProps: { radius: "md", variant: "subtle" },
+      defaultProps: { radius: "md", variant: "subtle", color: "gray" },
+      styles: {
+        root: {
+          border: "none",
+          boxShadow: "none",
+          "&:focus": { outline: "none", boxShadow: "none" },
+          "&:focus-visible": { outline: "none", boxShadow: "none" },
+        },
+      },
     },
     Card: {
       defaultProps: { radius: "md", shadow: "sm", withBorder: false },
@@ -195,6 +204,76 @@ export const ibaTheme = createTheme({
         },
         input: {
           "&:focus, &:focus-within": { outline: "none", boxShadow: "none" },
+        },
+      },
+    },
+    DateTimePicker: {
+      defaultProps: {
+        radius: "md",
+        size: "sm",
+        popoverProps: { withinPortal: true, classNames: { dropdown: "iba-datetime-popover" } },
+      },
+      vars: (_theme: MantineTheme, props: DateTimePickerProps) => {
+        const compact =
+          props.size === "md"
+            ? "calc(1.875rem * var(--mantine-scale))"
+            : props.size === "sm"
+              ? "calc(2rem * var(--mantine-scale))"
+              : undefined;
+        return compact ? { day: { "--day-size": compact } } : {};
+      },
+      styles: {
+        input: {
+          "&:focus, &:focus-within": { outline: "none", boxShadow: "none" },
+        },
+        levelsGroup: {
+          padding: 0,
+        },
+        monthCell: {
+          padding: 1,
+        },
+        day: {
+          fontSize: "var(--mantine-font-size-sm)",
+          lineHeight: "var(--mantine-line-height-sm)",
+          fontWeight: 500,
+          borderRadius: "var(--mantine-radius-sm)",
+          "&[data-selected]": {
+            fontWeight: 600,
+            borderRadius: "var(--mantine-radius-sm)",
+          },
+        },
+        calendarHeaderLevel: {
+          fontSize: "var(--mantine-font-size-sm)",
+          fontWeight: 600,
+        },
+        calendarHeaderControl: {
+          color: "var(--mantine-color-dimmed)",
+        },
+        calendarHeaderControlIcon: {
+          width: 20,
+          height: 20,
+        },
+        weekday: {
+          fontSize: "var(--mantine-font-size-sm)",
+          lineHeight: "var(--mantine-line-height-sm)",
+          fontWeight: 500,
+        },
+        submitButton: {
+          display: "none",
+        },
+        timeInput: {
+          marginInlineEnd: 0,
+        },
+      },
+    },
+    TimePicker: {
+      styles: {
+        field: {
+          borderRadius: "var(--mantine-radius-sm)",
+          "&:focus, &:focus-visible": {
+            borderRadius: "var(--mantine-radius-sm)",
+            outline: "none",
+          },
         },
       },
     },

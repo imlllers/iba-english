@@ -16,7 +16,6 @@ import { stackedLayoutOf, usesStackedTakeChrome } from "@/features/test-taking/l
 import { TakeCenteredPage } from "@/features/test-taking/TakeCenteredPage";
 import { MediaProvider } from "@/features/question-types/media/MediaContext";
 import { shareApi, shareMediaUrl } from "@/features/tests/shareApi";
-
 function endsAfterSeconds(seconds: number) {
   return new Date(Date.now() + seconds * 1000).toISOString();
 }

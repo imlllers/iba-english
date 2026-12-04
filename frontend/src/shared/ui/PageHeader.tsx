@@ -5,7 +5,7 @@ export function PageHeader({
   title,
   actions,
 }: {
-  title: string;
+  title: ReactNode;
   caption?: ReactNode;
   actions?: ReactNode;
 }) {

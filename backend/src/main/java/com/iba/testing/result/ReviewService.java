@@ -51,9 +51,9 @@ public class ReviewService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ObjectNode> list(UUID ownerId, UUID testId, AttemptStatus status, String level, String q, int page, int size) {
+    public PageResponse<ObjectNode> list(UUID ownerId, UUID testId, UUID accessId, AttemptStatus status, String level, String q, int page, int size) {
         String query = q == null || q.isBlank() ? null : q.trim();
-        var result = attempts.searchForOwner(ownerId, testId, status, level, query,
+        var result = attempts.searchForOwner(ownerId, testId, accessId, status, level, query,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "startedAt")));
         return new PageResponse<>(result.map(this::summary).toList(), page, size, result.getTotalElements());
     }
@@ -207,6 +207,15 @@ public class ReviewService {
             node.put("participantEmail", attempt.getParticipantEmail());
         }
         node.put("status", attempt.getStatus().name());
+        if (attempt.getTestAccess() != null) {
+            node.put("accessId", attempt.getTestAccess().getId().toString());
+            node.put("availableFrom", attempt.getTestAccess().getAvailableFrom().toString());
+            node.put("availableUntil", attempt.getTestAccess().getAvailableUntil().toString());
+        } else {
+            node.putNull("accessId");
+            node.putNull("availableFrom");
+            node.putNull("availableUntil");
+        }
         node.put("startedAt", attempt.getStartedAt().toString());
         if (attempt.getSubmittedAt() == null) {
             node.putNull("submittedAt");

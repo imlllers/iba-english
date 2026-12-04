@@ -18,6 +18,9 @@ export type AttemptSummary = {
   scaleLevel?: string | null;
   resultEmailedAt?: string | null;
   resultReady?: boolean;
+  accessId?: string | null;
+  availableFrom?: string | null;
+  availableUntil?: string | null;
 };
 
 export type ScaleResultSection = {

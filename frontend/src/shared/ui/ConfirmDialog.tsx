@@ -33,7 +33,7 @@ export function ConfirmDialog({
       <Stack gap="md">
         <Text size="md">{children}</Text>
         {error && <Alert color="red" variant="light" role="alert">{error}</Alert>}
-        <Group justify="flex-end" gap="md">
+        <Group justify="flex-end" gap="md" wrap="nowrap">
           <Button variant="default" onClick={onClose}>{cancelLabel}</Button>
           <Button color={danger ? "red" : "iba"} loading={busy} onClick={onConfirm}>
             {busy ? busyLabel : confirmLabel}

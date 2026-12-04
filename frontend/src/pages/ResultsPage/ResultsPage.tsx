@@ -1,10 +1,11 @@
 import { Alert, Button, Group, Popover, Stack, Table, Text, TextInput } from "@mantine/core";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useContext, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useContext, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { HeaderSlotContext } from "@/app/layout/headerSlot";
 import type { AttemptStatus } from "@/entities/attempt/types";
+import type { TestAccessSummary } from "@/entities/test/types";
 import { AttemptModal } from "@/features/results/AttemptModal";
 import { resultsApi } from "@/features/results/resultsApi";
 import { formatNumber, scoreScalesApi } from "@/features/score-scales/scoreScale";
@@ -12,14 +13,15 @@ import { testsApi } from "@/features/tests/testsApi";
 import { errorMessage } from "@/shared/api/client";
 import { formatDateTime, formatScore } from "@/shared/lib/format";
 import { useDebounced } from "@/shared/lib/useDebounced";
-import { EmptyState } from "@/shared/ui/EmptyState";
+import { nextPageParam, useInfiniteScrollLoad, useTrimInfiniteOnLeave } from "@/shared/lib/useInfiniteScrollLoad";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
+import { InfiniteScrollFooter } from "@/shared/ui/InfiniteScrollFooter";
 import { Loading } from "@/shared/ui/Loading";
 import { notify } from "@/shared/ui/notify";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Select } from "@/shared/ui/Select";
-import { Pagination } from "@/shared/ui/Pagination";
+import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { COL } from "@/shared/ui/tableCols";
 import { TablePanel } from "@/shared/ui/TablePanel";
@@ -34,19 +36,27 @@ export function ResultsPage() {
   const [q, setQ] = useState(params.get("q") ?? "");
   const search = useDebounced(q.trim());
   const testId = params.get("testId") ?? "";
+  const accessId = params.get("accessId") ?? "";
   const status = (params.get("status") ?? "") as AttemptStatus | "";
   const level = params.get("level") ?? "";
-  const page = Number(params.get("page") ?? 0);
   const headerSlot = useContext(HeaderSlotContext);
   const queryClient = useQueryClient();
-  const tests = useQuery({ queryKey: ["tests", "all"], queryFn: () => testsApi.list({ size: 200 }) });
+  const tests = useQuery({ queryKey: ["tests", "all"], queryFn: () => testsApi.listAll() });
   const scales = useQuery({ queryKey: ["score-scales"], queryFn: scoreScalesApi.list });
   const levelOptions = [...new Set((scales.data ?? []).flatMap((scale) => scale.levels.map((item) => item.label)))];
-  const list = useQuery({
-    queryKey: ["results", { search, testId, status, level, page }],
-    queryFn: () => resultsApi.list({ q: search, testId, status, level, page, size: SIZE }),
-    placeholderData: (previous) => previous,
+  const selectedTest = useQuery({
+    queryKey: ["tests", testId],
+    queryFn: () => testsApi.get(testId),
+    enabled: Boolean(testId),
   });
+  const accessOptions: TestAccessSummary[] = selectedTest.data?.accesses ?? [];
+  const list = useInfiniteQuery({
+    queryKey: ["results", { search, testId, accessId, status, level }],
+    queryFn: ({ pageParam }) => resultsApi.list({ q: search, testId, accessId, status, level, page: pageParam, size: SIZE }),
+    initialPageParam: 0,
+    getNextPageParam: nextPageParam,
+  });
+  useTrimInfiniteOnLeave(["results"]);
 
   const send = useMutation({
     mutationFn: (attemptId: string) => resultsApi.sendResult(attemptId),
@@ -64,21 +74,36 @@ export function ResultsPage() {
     } else {
       next.delete(key);
     }
-    if (key !== "page") {
-      next.delete("page");
-    }
+    next.delete("page");
     setParams(next, { replace: true });
   };
 
-  const items = list.data?.items ?? [];
-  const filtersActive = Boolean(testId || status || level);
-  const withScale = items.some((attempt) => attempt.scaleTotal != null || attempt.scaleLevel);
+  const pages = list.data?.pages ?? [];
+  const listMeta = pages[0];
+  const items = useMemo(() => pages.flatMap((page) => page.items), [pages]);
+  const filtersActive = Boolean(testId || accessId || status || level);
+  const scaleSeen = useRef({ key: "", value: false });
+  const listKey = JSON.stringify([search, testId, accessId, status, level]);
+  if (scaleSeen.current.key !== listKey) {
+    scaleSeen.current = { key: listKey, value: false };
+  }
+  if (!scaleSeen.current.value && items.some((attempt) => attempt.scaleTotal != null || attempt.scaleLevel)) {
+    scaleSeen.current.value = true;
+  }
+  const withScale = scaleSeen.current.value;
   const filtered = Boolean(search || filtersActive);
+  const tableTitle = search ? "Результаты поиска" : "Все результаты";
+  const loadMoreRef = useInfiniteScrollLoad({
+    enabled: Boolean(listMeta && items.length > 0),
+    hasNextPage: Boolean(list.hasNextPage),
+    isFetchingNextPage: list.isFetchingNextPage,
+    fetchNextPage: list.fetchNextPage,
+  });
 
   const searchField = (
     <TextInput
-      aria-label="Поиск по участнику"
-      placeholder="Поиск по участнику"
+      aria-label="Поиск по участнику или названию теста"
+      placeholder="Поиск по участнику или названию теста"
       value={q}
       w="var(--grid-col-span-3-width)"
       leftSection={<Icon name="search" />}
@@ -113,12 +138,31 @@ export function ResultsPage() {
                   label="Тест"
                   value={testId}
                   withinPortal={false}
-                  onChange={(next) => setParam("testId", next)}
+                  onChange={(next) => {
+                    setParam("testId", next);
+                    setParam("accessId", "");
+                  }}
                   options={[
                     { value: "", label: "Все тесты" },
-                    ...(tests.data?.items.map((test) => ({ value: test.id, label: test.title })) ?? []),
+                    ...(tests.data?.map((test) => ({ value: test.id, label: test.title })) ?? []),
                   ]}
                 />
+                {testId && accessOptions.length > 0 && (
+                  <Select
+                    size="sm"
+                    label="Даты проведения"
+                    value={accessId}
+                    withinPortal={false}
+                    onChange={(next) => setParam("accessId", next)}
+                    options={[
+                      { value: "", label: "Все даты" },
+                      ...accessOptions.map((access) => ({
+                        value: access.id,
+                        label: `${formatDateTime(access.availableFrom)} – ${formatDateTime(access.availableUntil)}`,
+                      })),
+                    ]}
+                  />
+                )}
                 <Select
                   size="sm"
                   label="Статус"
@@ -128,7 +172,7 @@ export function ResultsPage() {
                   options={[
                     { value: "", label: "Все статусы" },
                     { value: "NEEDS_REVIEW", label: "Ждут проверки" },
-                    { value: "AUTO_GRADED", label: "Проверены автоматически" },
+                    { value: "AUTO_GRADED", label: "Автопроверка" },
                     { value: "REVIEWED", label: "Проверены" },
                     { value: "IN_PROGRESS", label: "В процессе" },
                   ]}
@@ -151,6 +195,7 @@ export function ResultsPage() {
                   onClick={() => {
                     const next = new URLSearchParams(params);
                     next.delete("testId");
+                    next.delete("accessId");
                     next.delete("status");
                     next.delete("level");
                     next.delete("page");
@@ -169,17 +214,25 @@ export function ResultsPage() {
       {list.isError && (
         <Alert color="red" variant="light" role="alert">{errorMessage(list.error, "Не удалось загрузить результаты")}</Alert>
       )}
-      {list.data && items.length === 0 && (
-        <EmptyState title={filtered ? "Ничего не найдено" : "Результатов пока нет"}>
-          {filtered
-            ? "Измените запрос или фильтры"
-            : "Результаты появятся, когда участники пройдут опубликованный тест по ссылке"}
-        </EmptyState>
-      )}
-      {items.length > 0 && (
+      {listMeta && (
         <TablePanel>
+          <Group px="md" py="sm" mih={42} className="media-files__head">
+            <Text size="lg" fw={700} truncate style={{ minWidth: 0 }}>
+              {tableTitle} ({listMeta.total})
+            </Text>
+          </Group>
+          {items.length === 0 ? (
+            <Stack gap={4} align="center" py={48} px="md" className="media-files__empty">
+              <Text fw={600}>{filtered ? "Ничего не найдено" : "Результатов пока нет"}</Text>
+              <SettingsHint>
+                {filtered
+                  ? "Измените запрос или фильтры"
+                  : "Результаты появятся, когда участники пройдут сохранённый тест по ссылке в даты из календаря"}
+              </SettingsHint>
+            </Stack>
+          ) : (
           <Table.ScrollContainer minWidth={COL.name + COL.title + COL.status + COL.datetime + COL.score + COL.actionWide}>
-            <Table>
+            <Table layout="fixed">
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th w={COL.name}>Участник</Table.Th>
@@ -243,9 +296,14 @@ export function ResultsPage() {
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
+          )}
         </TablePanel>
       )}
-      {list.data && <Pagination page={page} size={SIZE} total={list.data.total} onChange={(next) => setParam("page", String(next))} />}
+      <InfiniteScrollFooter
+        sentinelRef={loadMoreRef}
+        hasNextPage={Boolean(listMeta && items.length > 0 && list.hasNextPage)}
+        loading={list.isFetchingNextPage}
+      />
       <AttemptModal attemptId={attemptId ?? null} onClose={() => navigate(`/teacher/results${query}`)} />
     </Stack>
   );

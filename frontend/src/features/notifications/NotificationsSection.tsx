@@ -1,6 +1,5 @@
 import { Alert, Stack } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ACCESS_DATES_ENABLED, DISABLED_SUFFIX } from "@/entities/test/settings";
 import { errorMessage } from "@/shared/api/client";
 import { Loading } from "@/shared/ui/Loading";
 import { notify } from "@/shared/ui/notify";
@@ -56,19 +55,15 @@ export function NotificationsSection() {
         <SettingsCard key={group.title} id={group.anchor}>
           <Stack gap="md">
             <SettingsSectionTitle>{group.title}</SettingsSectionTitle>
-            {group.items.map((item) => {
-              const off = "dated" in item ? Boolean(item.dated) && !ACCESS_DATES_ENABLED : false;
-              return (
-                <Switch
-                  key={item.type}
-                  label={off ? item.label + DISABLED_SUFFIX : item.label}
-                  description={off ? "Даты доступа к тестам пока отключены, поэтому уведомление не приходит" : item.description}
-                  disabled={off}
-                  checked={off ? false : data[item.type]?.app ?? true}
-                  onChange={(value) => toggle(item.type, value)}
-                />
-              );
-            })}
+            {group.items.map((item) => (
+              <Switch
+                key={item.type}
+                label={item.label}
+                description={item.description}
+                checked={data[item.type]?.app ?? true}
+                onChange={(value) => toggle(item.type, value)}
+              />
+            ))}
           </Stack>
         </SettingsCard>
       ))}

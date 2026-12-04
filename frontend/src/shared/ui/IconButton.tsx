@@ -11,7 +11,7 @@ type IconButtonProps = ActionIconProps
 export function IconButton({ label, tooltip, ...rest }: IconButtonProps) {
   return (
     <Tooltip label={tooltip ?? label} openDelay={300}>
-      <ActionIcon aria-label={label} {...rest} />
+      <ActionIcon aria-label={label} variant="subtle" color="gray" {...rest} />
     </Tooltip>
   );
 }

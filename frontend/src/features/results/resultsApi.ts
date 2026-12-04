@@ -2,7 +2,15 @@ import { api, json, queryString } from "@/shared/api/client";
 import type { Page } from "@/shared/api/types";
 import type { AttemptDetail, AttemptStatus, AttemptSummary } from "@/entities/attempt/types";
 
-export type ResultsQuery = { q?: string; testId?: string; status?: AttemptStatus | ""; level?: string; page?: number; size?: number };
+export type ResultsQuery = {
+  q?: string;
+  testId?: string;
+  accessId?: string;
+  status?: AttemptStatus | "";
+  level?: string;
+  page?: number;
+  size?: number;
+};
 export type ReviewInput = { awardedScore: number; feedback: string; criterionScores: Record<string, number> | null };
 
 export const resultsApi = {

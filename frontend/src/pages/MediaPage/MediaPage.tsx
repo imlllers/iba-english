@@ -1,9 +1,9 @@
 import {
-  ActionIcon, Alert, Box, Button, Checkbox, Grid, Group, Image, Modal, Popover, Stack,
-  Menu, NavLink, Text, TextInput, Tooltip, UnstyledButton,
+  ActionIcon, Alert, Box, Button, Checkbox, Group, Image, Modal, Popover, Stack,
+  Menu, Table, Text, TextInput, Tooltip, UnstyledButton,
 } from "@mantine/core";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeaderSlotContext } from "@/app/layout/headerSlot";
 import type { MediaAsset, MediaFolder, MediaKind } from "@/entities/media/types";
@@ -13,17 +13,18 @@ import { mediaApi, mediaKindOf, teacherMediaUrl } from "@/features/media-library
 import { errorMessage } from "@/shared/api/client";
 import { formatBytes, formatDate } from "@/shared/lib/format";
 import { useDebounced } from "@/shared/lib/useDebounced";
+import { nextPageParam, useInfiniteScrollLoad, useTrimInfiniteOnLeave } from "@/shared/lib/useInfiniteScrollLoad";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Icon } from "@/shared/ui/Icon";
 import { Loading } from "@/shared/ui/Loading";
 import { IconButton } from "@/shared/ui/IconButton";
+import { InfiniteScrollFooter } from "@/shared/ui/InfiniteScrollFooter";
 import { notify } from "@/shared/ui/notify";
 import { PageHeader } from "@/shared/ui/PageHeader";
-import { Pagination } from "@/shared/ui/Pagination";
 import { Select } from "@/shared/ui/Select";
-import { SettingsCard } from "@/shared/ui/SettingsCard";
 import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { SettingsSectionTitle } from "@/shared/ui/SettingsSectionTitle";
+import { TablePanel } from "@/shared/ui/TablePanel";
 import { VideoPlayer } from "@/shared/ui/VideoPlayer";
 
 const SIZE = 20;
@@ -58,7 +59,6 @@ export function MediaPage() {
   const [folderId, setFolderId] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<MediaKind | "">("");
-  const [page, setPage] = useState(0);
   const [creating, setCreating] = useState(false);
   const [createName, setCreateName] = useState("");
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -67,32 +67,23 @@ export function MediaPage() {
   const [removing, setRemoving] = useState<Removing | null>(null);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [selectingAll, setSelectingAll] = useState(false);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [preview, setPreview] = useState<{ src: string; name: string; kind: "image" | "video" } | null>(null);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
   const search = useDebounced(q.trim());
-  const list = useQuery({
-    queryKey: ["media", { folderId, search, kind, page }],
-    queryFn: () => mediaApi.list({ folderId, q: search, kind, page, size: SIZE }),
-    placeholderData: (previous) => previous,
+  const list = useInfiniteQuery({
+    queryKey: ["media", "browse", { folderId, search, kind }],
+    queryFn: ({ pageParam }) => mediaApi.list({ folderId, q: search, kind, page: pageParam, size: SIZE }),
+    initialPageParam: 0,
+    getNextPageParam: nextPageParam,
   });
+  useTrimInfiniteOnLeave(["media", "browse"]);
   const folderTree = useQuery({ queryKey: ["media", "folders"], queryFn: mediaApi.folders });
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["media"] });
 
   useEffect(() => {
     setSelected(new Set());
   }, [folderId, search, kind]);
-
-  useEffect(() => {
-    const path = list.data?.path ?? [];
-    if (path.length === 0) return;
-    setExpanded((current) => {
-      const next = new Set(current);
-      for (const item of path) next.add(item.id);
-      return next;
-    });
-  }, [list.data?.path]);
 
   useEffect(() => {
     if (!renamingId || !renameInput.current) return;
@@ -112,7 +103,6 @@ export function MediaPage() {
     onSuccess: () => {
       setCreating(false);
       setCreateName("");
-      if (folderId) setExpanded((current) => new Set(current).add(folderId));
       invalidate();
     },
   });
@@ -156,15 +146,20 @@ export function MediaPage() {
     mutationFn: async (ids: string[]) => {
       for (const id of ids) await mediaApi.deleteAsset(id);
     },
-    onSuccess: () => {
-      setSelected(new Set());
+    onSuccess: (_, ids) => {
+      setSelected((current) => {
+        const next = new Set(current);
+        for (const id of ids) next.delete(id);
+        return next;
+      });
       setRemoving(null);
     },
     onSettled: invalidate,
   });
 
-  const data = list.data;
-  const items = data?.items ?? [];
+  const pages = list.data?.pages ?? [];
+  const data = pages[0];
+  const items = useMemo(() => pages.flatMap((page) => page.items), [pages]);
   const searching = Boolean(data?.searching);
   const allFolders = folderTree.data ?? [];
   const busy = upload.isPending || createFolder.isPending || renameFolder.isPending || renameAsset.isPending
@@ -172,6 +167,12 @@ export function MediaPage() {
   const selectedCount = selected.size;
   const total = data?.total ?? 0;
   const allSelected = total > 0 && selectedCount >= total;
+  const loadMoreRef = useInfiniteScrollLoad({
+    enabled: Boolean(data && items.length > 0),
+    hasNextPage: Boolean(list.hasNextPage),
+    isFetchingNextPage: list.isFetchingNextPage,
+    fetchNextPage: list.fetchNextPage,
+  });
 
   const children = useMemo(() => {
     const map = new Map<string, MediaFolder[]>();
@@ -198,17 +199,7 @@ export function MediaPage() {
 
   const openFolder = (id: string | null) => {
     setFolderId(id);
-    setPage(0);
     setQ("");
-  };
-
-  const toggleExpanded = (id: string) => {
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   };
 
   const beginRename = (folder: MediaFolder) => {
@@ -322,32 +313,26 @@ export function MediaPage() {
       w="var(--grid-col-span-3-width)"
       leftSection={<Icon name="search" />}
       leftSectionPointerEvents="none"
-      onChange={(event) => {
-        setQ(event.currentTarget.value);
-        setPage(0);
-      }}
+      onChange={(event) => setQ(event.currentTarget.value)}
     />
   );
 
-  const renderFolder = (folder: MediaFolder): ReactNode => {
-    const nested = children.get(folder.id) ?? [];
-    const open = expanded.has(folder.id);
-    const active = !searching && folderId === folder.id;
-    const icon = <Icon name="folder" size={18} />;
-    if (renamingId === folder.id) {
-      return (
-        <NavLink
-          key={folder.id}
-          component="div"
-          active={active}
-          leftSection={icon}
-          className="media-folder media-folder-rename"
-          label={
+  const renderFolderTile = (folder: MediaFolder) => {
+    const renaming = renamingId === folder.id;
+    const body = (
+      <>
+        <span className="media-folder-tile__icon" aria-hidden>
+          <Icon name="folder" size={24} />
+        </span>
+        <Stack gap={0} className="media-folder-tile__text">
+          {renaming ? (
             <input
               ref={renameInput}
+              className="media-folder-tile__input"
               value={renameValue}
               disabled={renameFolder.isPending}
               aria-label={`Название папки «${folder.name}»`}
+              onClick={(event) => event.stopPropagation()}
               onChange={(event) => setRenameValue(event.currentTarget.value)}
               onBlur={() => commitRename(folder)}
               onKeyDown={(event) => {
@@ -361,81 +346,182 @@ export function MediaPage() {
                 }
               }}
             />
-          }
+          ) : (
+            <Text fw={600} truncate title={folder.name}>
+              {folder.name}
+            </Text>
+          )}
+          <Text size="sm" c="dimmed" truncate>{formatDate(folder.createdAt)}</Text>
+        </Stack>
+      </>
+    );
+    return (
+      <div
+        key={folder.id}
+        role="listitem"
+        className="media-folder-tile"
+        data-renaming={renaming || undefined}
+      >
+        {renaming ? (
+          <div className="media-folder-tile__open">{body}</div>
+        ) : (
+          <UnstyledButton
+            className="media-folder-tile__open"
+            aria-label={`Открыть папку «${folder.name}»`}
+            onClick={() => openFolder(folder.id)}
+          >
+            {body}
+          </UnstyledButton>
+        )}
+        <Menu position="bottom-end" shadow="md" width={200}>
+          <Menu.Target>
+            <ActionIcon
+              className="media-folder-tile__more"
+              variant="subtle"
+              color="gray"
+              size="lg"
+              aria-label={`Действия с папкой «${folder.name}»`}
+              disabled={busy}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <Icon name="more" size={20} />
+            </ActionIcon>
+          </Menu.Target>
+          <Menu.Dropdown onClick={(event) => event.stopPropagation()}>
+            <Menu.Item leftSection={<Icon name="pencil" />} onClick={() => beginRename(folder)}>
+              Переименовать
+            </Menu.Item>
+            <Menu.Item
+              color="red"
+              leftSection={<Icon name="trash" />}
+              onClick={() => setRemoving({ kind: "folder", id: folder.id, name: folder.name })}
+            >
+              Удалить
+            </Menu.Item>
+          </Menu.Dropdown>
+        </Menu>
+      </div>
+    );
+  };
+
+  const renderThumb = (asset: MediaAsset) => {
+    const type = mediaKindOf(asset.mimeType);
+    if (type === "image") {
+      return (
+        <UnstyledButton
+          aria-label={`Открыть «${asset.filename}»`}
+          style={{ display: "flex", borderRadius: "var(--mantine-radius-sm)" }}
+          onClick={() => setPreview({ src: teacherMediaUrl(asset.id), name: asset.filename, kind: "image" })}
+        >
+          <Image src={teacherMediaUrl(asset.id)} alt="" w={40} h={40} radius="sm" fit="cover" />
+        </UnstyledButton>
+      );
+    }
+    if (type === "video") {
+      return (
+        <MediaVideoThumb
+          src={teacherMediaUrl(asset.id)}
+          width={40}
+          height={40}
+          label={`Открыть «${asset.filename}»`}
+          onOpen={() => setPreview({ src: teacherMediaUrl(asset.id), name: asset.filename, kind: "video" })}
         />
       );
     }
+    if (type === "audio") {
+      return <MediaAudioPlayer compact src={teacherMediaUrl(asset.id)} label={asset.filename} />;
+    }
+    return <Box c="iba"><Icon name="file" size={20} /></Box>;
+  };
+
+  const renderFileName = (asset: MediaAsset) => {
+    if (renamingId !== asset.id) {
+      return (
+        <Text
+          fw={600}
+          truncate
+          title={`${asset.filename} – двойной клик, чтобы переименовать`}
+          style={{ cursor: "text" }}
+          onDoubleClick={(event) => {
+            event.preventDefault();
+            beginRenameFile(asset);
+          }}
+        >
+          {asset.filename}
+        </Text>
+      );
+    }
     return (
-      <NavLink
-        key={folder.id}
-        component="div"
-        role="treeitem"
-        tabIndex={0}
-        aria-current={active ? "true" : undefined}
-        aria-expanded={nested.length ? open : undefined}
-        active={active}
-        opened={open}
-        className="media-folder"
-        childrenOffset="sm"
-        noWrap
-        title={`${folder.name} – двойной клик, чтобы переименовать`}
-        leftSection={icon}
-        label={folder.name}
-        disableRightSectionRotation
-        onClick={() => openFolder(folder.id)}
-        onDoubleClick={(event) => {
-          event.preventDefault();
-          beginRename(folder);
-        }}
-        onKeyDown={(event) => {
-          if (event.target !== event.currentTarget) return;
-          if (event.key === "Enter") openFolder(folder.id);
-        }}
-        rightSection={
-          <Group gap={4} wrap="nowrap">
-            <IconButton
-              className="media-folder-delete"
-              color="red"
-              size="sm"
-              variant="transparent"
-              label="Удалить папку"
-              aria-label={`Удалить папку «${folder.name}»`}
-              onClick={(event) => {
-                event.stopPropagation();
-                setRemoving({ kind: "folder", id: folder.id, name: folder.name });
-              }}
-              onDoubleClick={(event) => event.stopPropagation()}
-            >
-              <Icon name="trash" />
-            </IconButton>
-            {nested.length ? (
-              <ActionIcon
-                variant="transparent"
-                color="gray"
-                size="sm"
-                aria-label={open ? `Свернуть «${folder.name}»` : `Развернуть «${folder.name}»`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  toggleExpanded(folder.id);
-                }}
-                onDoubleClick={(event) => event.stopPropagation()}
-              >
-                <Icon name={open ? "down" : "chevron"} size={14} />
-              </ActionIcon>
-            ) : null}
-          </Group>
-        }
-      >
-        {nested.length ? nested.map(renderFolder) : undefined}
-      </NavLink>
+      <Group gap={0} wrap="nowrap" align="center" className="media-file-rename">
+        <Box className="media-file-rename-grow">
+          <span className="media-file-rename-sizer" aria-hidden>
+            {renameValue || "\u00a0"}
+          </span>
+          <input
+            ref={renameInput}
+            value={renameValue}
+            disabled={renameAsset.isPending}
+            aria-label={`Название файла «${asset.filename}»`}
+            onChange={(event) => setRenameValue(event.currentTarget.value)}
+            onBlur={() => commitRenameFile(asset)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                event.currentTarget.blur();
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                cancelRename();
+              }
+            }}
+          />
+        </Box>
+        {renameExtension ? (
+          <Text component="span" fw={600} style={{ flex: "none", userSelect: "none" }}>
+            {renameExtension}
+          </Text>
+        ) : null}
+      </Group>
     );
   };
+
+  const folders = data?.folders ?? [];
+  const path = data?.path ?? [];
+  const showFolders = !searching || folders.length > 0;
+
+  const pageTitle = searching ? (
+    <span className="media-page-title">
+      <span>Материалы</span>
+      <span className="media-title-sep" aria-hidden>·</span>
+      <span className="media-title-muted">Результаты поиска</span>
+    </span>
+  ) : path.length > 0 ? (
+    <span className="media-page-title" role="navigation" aria-label="Путь к папке">
+      <UnstyledButton type="button" className="media-title-link" onClick={() => openFolder(null)}>
+        Материалы
+      </UnstyledButton>
+      {path.map((item, index) => (
+        <Fragment key={item.id}>
+          <span className="media-title-sep" aria-hidden><Icon name="chevron" size={16} /></span>
+          {index === path.length - 1 ? (
+            <span className="media-title-current" aria-current="page">{item.name}</span>
+          ) : (
+            <UnstyledButton type="button" className="media-title-link" onClick={() => openFolder(item.id)}>
+              {item.name}
+            </UnstyledButton>
+          )}
+        </Fragment>
+      ))}
+    </span>
+  ) : (
+    "Материалы"
+  );
 
   return (
     <Stack gap="sm">
       {headerSlot ? createPortal(searchField, headerSlot) : null}
       <PageHeader
-        title="Материалы"
+        title={pageTitle}
         actions={
           <>
             <Popover width={280} position="bottom-end" shadow="md">
@@ -455,10 +541,7 @@ export function MediaPage() {
                     label="Тип"
                     value={kind}
                     withinPortal={false}
-                    onChange={(next) => {
-                      setKind(next as MediaKind | "");
-                      setPage(0);
-                    }}
+                    onChange={(next) => setKind(next as MediaKind | "")}
                     options={[
                       { value: "", label: "Все типы" },
                       { value: "audio", label: "Аудио" },
@@ -471,10 +554,7 @@ export function MediaPage() {
                     size="compact-sm"
                     disabled={!filtersActive}
                     style={{ alignSelf: "flex-end" }}
-                    onClick={() => {
-                      setKind("");
-                      setPage(0);
-                    }}
+                    onClick={() => setKind("")}
                   >
                     Сбросить фильтр
                   </Button>
@@ -509,48 +589,40 @@ export function MediaPage() {
         }}
       />
 
-      <Grid columns={10} gap="var(--grid-gutter)" align="flex-start">
-        <Grid.Col span={{ base: 10, md: 2 }}>
-          <SettingsCard>
-            <Stack gap="sm">
-              <Group justify="space-between" gap="md" wrap="nowrap">
-                <SettingsSectionTitle>Папки</SettingsSectionTitle>
-                <Tooltip label={folderId && !searching ? `Новая папка в «${data?.folderName ?? ""}»` : "Новая папка"}>
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    size="lg"
-                    aria-label="Новая папка"
-                    disabled={busy || searching}
-                    onClick={() => {
-                      setCreateName("");
-                      setCreating(true);
-                    }}
-                  >
-                    <Icon name="plus" size={20} />
-                  </ActionIcon>
-                </Tooltip>
-              </Group>
-              <Stack gap={4} role="tree" aria-label="Папки" className="media-folder-tree">
-                <NavLink
-                  component="button"
-                  type="button"
-                  active={!folderId && !searching}
-                  aria-current={!folderId && !searching ? "true" : undefined}
-                  leftSection={<Icon name="home" size={18} />}
-                  label="Все материалы"
-                  onClick={() => openFolder(null)}
-                />
-                {(children.get(ROOT_KEY) ?? []).map(renderFolder)}
-              </Stack>
-            </Stack>
-          </SettingsCard>
-        </Grid.Col>
+      {showFolders ? (
+        <section aria-labelledby="media-folders-title" className="media-folders">
+          <SettingsSectionTitle id="media-folders-title">
+            {searching ? "Найденные папки" : "Папки"}
+          </SettingsSectionTitle>
+          <div role="list" className="media-folder-grid">
+            {folders.map(renderFolderTile)}
+            {!searching ? (
+              <UnstyledButton
+                className="media-folder-tile media-folder-tile--new"
+                disabled={busy}
+                onClick={() => {
+                  setCreateName("");
+                  setCreating(true);
+                }}
+              >
+                <span className="media-folder-tile__icon" aria-hidden><Icon name="plus" size={24} /></span>
+                <span className="media-folder-tile__text">
+                  <Stack gap={0} style={{ minWidth: 0 }}>
+                    <Text fw={600} truncate>Новая папка</Text>
+                    <Text size="sm" c="dimmed" truncate>
+                      {folderId ? `в «${data?.folderName ?? ""}»` : "в корне материалов"}
+                    </Text>
+                  </Stack>
+                </span>
+              </UnstyledButton>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
-        <Grid.Col span={{ base: 10, md: 8 }}>
           <Stack gap="sm">
-            <SettingsCard
-              className="media-dropzone"
+            <Box
+              className="media-dropzone media-files"
               data-dragging={dragging || undefined}
               onDragEnter={(event) => {
                 if (!event.dataTransfer.types.includes("Files")) return;
@@ -573,15 +645,15 @@ export function MediaPage() {
                 if (files.length && !busy) upload.mutate(files);
               }}
             >
-              <Stack gap="sm">
-                <Group justify="space-between" gap="md" wrap="nowrap" mih={42}>
-                  <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
-                    <SettingsSectionTitle>{currentTitle}</SettingsSectionTitle>
-                    {data ? <Text size="sm" c="dimmed">{data.total}</Text> : null}
-                  </Group>
+              <TablePanel>
+                <Group justify="space-between" gap="md" wrap="nowrap" mih={42} px="md" py="sm" className="media-files__head">
+                  <Text size="lg" fw={700} truncate style={{ minWidth: 0, flex: 1 }}>
+                    {currentTitle}{data ? ` (${data.total})` : ""}
+                  </Text>
                   <Group gap="md" wrap="nowrap">
                     {selectedCount > 0 ? (
                       <>
+                        <Text size="sm" c="dimmed" fw={500}>Выбрано: {selectedCount}</Text>
                         <Menu position="bottom-end" shadow="md" width={280}>
                           <Menu.Target>
                             <Button
@@ -612,136 +684,103 @@ export function MediaPage() {
                         </Button>
                       </>
                     ) : null}
-                    {items.length > 0 ? (
-                      <Checkbox
-                        label="Выбрать все"
-                        checked={allSelected}
-                        indeterminate={selectedCount > 0 && !allSelected}
-                        disabled={selectingAll}
-                        onChange={() => void toggleAll()}
-                      />
-                    ) : null}
                   </Group>
                 </Group>
 
-                {list.isLoading && <Loading />}
+                {list.isLoading && <Box px="md" py="sm"><Loading /></Box>}
                 {list.isError && (
-                  <Alert color="red" variant="light" role="alert">{errorMessage(list.error, "Не удалось загрузить материалы")}</Alert>
+                  <Box px="md" py="sm">
+                    <Alert color="red" variant="light" role="alert">{errorMessage(list.error, "Не удалось загрузить материалы")}</Alert>
+                  </Box>
                 )}
                 {data && items.length === 0 && (
-                  <Stack gap={4} align="center" py="xl">
+                  <Stack gap={4} align="center" py={48} px="md" className="media-files__empty">
                     <Text fw={600}>{search || kind ? "Ничего не найдено" : "Файлов нет"}</Text>
                     <SettingsHint>
-                      {search || kind ? "Измените запрос или тип файла" : "Загрузите аудио или изображения в эту папку"}
+                      {search || kind ? "Измените запрос или тип файла" : "Загрузите файлы кнопкой «Загрузить» или перетащите их сюда"}
                     </SettingsHint>
                   </Stack>
                 )}
 
                 {items.length > 0 && (
-                  <Stack gap={0} component="ul" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-                    {items.map((asset) => {
-                      const type = mediaKindOf(asset.mimeType);
-                      const checked = selected.has(asset.id);
-                      return (
-                        <Box component="li" key={asset.id} className="media-file-row" data-checked={checked || undefined}>
-                          <Checkbox checked={checked} aria-label={`Выбрать «${asset.filename}»`} onChange={() => toggleOne(asset.id)} />
-                          <Box w={40} h={40} style={{ flex: "none", display: "grid", placeItems: "center" }}>
-                            {type === "image" ? (
-                              <UnstyledButton
-                                aria-label={`Открыть «${asset.filename}»`}
-                                style={{ display: "flex", borderRadius: "var(--mantine-radius-sm)" }}
-                                onClick={() => setPreview({
-                                  src: teacherMediaUrl(asset.id),
-                                  name: asset.filename,
-                                  kind: "image",
-                                })}
-                              >
-                                <Image src={teacherMediaUrl(asset.id)} alt="" w={40} h={40} radius="sm" fit="cover" />
-                              </UnstyledButton>
-                            ) : type === "video" ? (
-                              <MediaVideoThumb
-                                src={teacherMediaUrl(asset.id)}
-                                width={40}
-                                height={40}
-                                label={`Открыть «${asset.filename}»`}
-                                onOpen={() => setPreview({
-                                  src: teacherMediaUrl(asset.id),
-                                  name: asset.filename,
-                                  kind: "video",
-                                })}
-                              />
-                            ) : type === "audio" ? (
-                              <MediaAudioPlayer compact src={teacherMediaUrl(asset.id)} label={asset.filename} />
-                            ) : (
-                              <Box c="iba"><Icon name="file" size={20} /></Box>
-                            )}
-                          </Box>
-                          <Stack gap={0} style={{ minWidth: 0, flex: 1 }}>
-                            {renamingId === asset.id ? (
-                              <Group
-                                gap={0}
-                                wrap="nowrap"
-                                align="center"
-                                className="media-file-rename"
-                              >
-                                <Box className="media-file-rename-grow">
-                                  <span className="media-file-rename-sizer" aria-hidden>
-                                    {renameValue || "\u00a0"}
-                                  </span>
-                                  <input
-                                    ref={renameInput}
-                                    value={renameValue}
-                                    disabled={renameAsset.isPending}
-                                    aria-label={`Название файла «${asset.filename}»`}
-                                    onChange={(event) => setRenameValue(event.currentTarget.value)}
-                                    onBlur={() => commitRenameFile(asset)}
-                                    onKeyDown={(event) => {
-                                      if (event.key === "Enter") {
-                                        event.preventDefault();
-                                        event.currentTarget.blur();
-                                      }
-                                      if (event.key === "Escape") {
-                                        event.preventDefault();
-                                        cancelRename();
-                                      }
-                                    }}
-                                  />
-                                </Box>
-                                {renameExtension ? (
-                                  <Text component="span" fw={600} style={{ flex: "none", userSelect: "none" }}>
-                                    {renameExtension}
-                                  </Text>
-                                ) : null}
-                              </Group>
-                            ) : (
-                              <Text
-                                fw={600}
-                                truncate
-                                title={`${asset.filename} – двойной клик, чтобы переименовать`}
-                                style={{ cursor: "text" }}
-                                onDoubleClick={(event) => {
-                                  event.preventDefault();
-                                  beginRenameFile(asset);
-                                }}
-                              >
-                                {asset.filename}
-                              </Text>
-                            )}
-                            <Text size="sm" c="dimmed">
-                              {kindLabel(type)} · {formatBytes(asset.sizeBytes)} · {formatDate(asset.createdAt)}
-                            </Text>
-                          </Stack>
-                        </Box>
-                      );
-                    })}
-                  </Stack>
+                  <Table.ScrollContainer minWidth={720}>
+                    <Table layout="fixed" className="media-file-table">
+                      <Table.Thead>
+                        <Table.Tr>
+                          <Table.Th w={56}>
+                            <Checkbox
+                              aria-label="Выбрать все"
+                              checked={allSelected}
+                              indeterminate={selectedCount > 0 && !allSelected}
+                              disabled={selectingAll}
+                              onChange={() => void toggleAll()}
+                            />
+                          </Table.Th>
+                          <Table.Th>Название</Table.Th>
+                          <Table.Th w="14%" ta="center">Тип</Table.Th>
+                          <Table.Th w="12%" ta="center">Размер</Table.Th>
+                          <Table.Th w="14%" ta="center">Добавлен</Table.Th>
+                          <Table.Th w={136} ta="center">Действие</Table.Th>
+                        </Table.Tr>
+                      </Table.Thead>
+                      <Table.Tbody>
+                        {items.map((asset) => {
+                          const type = mediaKindOf(asset.mimeType);
+                          const checked = selected.has(asset.id);
+                          return (
+                            <Table.Tr key={asset.id} data-checked={checked || undefined}>
+                              <Table.Td>
+                                <Checkbox checked={checked} aria-label={`Выбрать «${asset.filename}»`} onChange={() => toggleOne(asset.id)} />
+                              </Table.Td>
+                              <Table.Td>
+                                <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+                                  <Box w={40} h={40} style={{ flex: "none", display: "grid", placeItems: "center" }}>
+                                    {renderThumb(asset)}
+                                  </Box>
+                                  <Box style={{ minWidth: 0, flex: 1 }}>{renderFileName(asset)}</Box>
+                                </Group>
+                              </Table.Td>
+                              <Table.Td ta="center" fz="md">{kindLabel(type)}</Table.Td>
+                              <Table.Td ta="center" fz="md">{formatBytes(asset.sizeBytes)}</Table.Td>
+                              <Table.Td ta="center" fz="md">{formatDate(asset.createdAt)}</Table.Td>
+                              <Table.Td>
+                                <Group gap="md" wrap="nowrap" justify="center">
+                                  <IconButton
+                                    size="lg"
+                                    label="Переименовать"
+                                    aria-label={`Переименовать «${asset.filename}»`}
+                                    disabled={busy}
+                                    onClick={() => beginRenameFile(asset)}
+                                  >
+                                    <Icon name="pencil" size={20} />
+                                  </IconButton>
+                                  <IconButton
+                                    size="lg"
+                                    color="red"
+                                    label="Удалить"
+                                    aria-label={`Удалить «${asset.filename}»`}
+                                    disabled={busy}
+                                    onClick={() => setRemoving({ kind: "files", ids: [asset.id] })}
+                                  >
+                                    <Icon name="trash" size={20} />
+                                  </IconButton>
+                                </Group>
+                              </Table.Td>
+                            </Table.Tr>
+                          );
+                        })}
+                      </Table.Tbody>
+                    </Table>
+                  </Table.ScrollContainer>
                 )}
-              </Stack>
-            </SettingsCard>
-            {data && items.length > 0 && <Pagination page={page} size={SIZE} total={data.total} onChange={setPage} />}
+              </TablePanel>
+            </Box>
+            <InfiniteScrollFooter
+              sentinelRef={loadMoreRef}
+              hasNextPage={Boolean(data && items.length > 0 && list.hasNextPage)}
+              loading={list.isFetchingNextPage}
+            />
           </Stack>
-        </Grid.Col>
-      </Grid>
 
       <Modal opened={preview !== null} onClose={() => setPreview(null)} title={preview?.name} size="xl">
         {preview?.kind === "video" ? (
@@ -808,7 +847,7 @@ export function MediaPage() {
             removeFolder.reset();
           }}
         >
-          Папка «{removing.name}» будет удалена. Файлы и вложенные папки переместятся на уровень выше
+          Папка «{removing.name}» и всё её содержимое (вложенные папки и файлы) будут удалены
         </ConfirmDialog>
       )}
 

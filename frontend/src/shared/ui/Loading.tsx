@@ -4,13 +4,15 @@ import { SettingsHint } from "@/shared/ui/SettingsHint";
 export function Loading({
   text,
   fullPage = false,
+  compact = false,
 }: {
   text?: string;
   fullPage?: boolean;
+  compact?: boolean;
 }) {
   const body = (
     <Stack align="center" gap="sm" role="status" aria-live="polite" aria-label={text ?? "Загрузка"}>
-      <Loader color="iba" size="md" />
+      <Loader color="iba" size={compact ? "sm" : "md"} />
       {text ? <SettingsHint>{text}</SettingsHint> : null}
     </Stack>
   );
@@ -24,7 +26,7 @@ export function Loading({
   }
 
   return (
-    <Center py={48} px="md">
+    <Center py={compact ? "sm" : 48} px="md">
       {body}
     </Center>
   );

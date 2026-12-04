@@ -23,7 +23,8 @@ export function Pagination({ page, size, total, onChange }: PaginationProps) {
   return (
     <Group component="nav" justify="center" gap="md" pt="md" aria-label="Страницы">
       <ActionIcon
-        variant="default"
+        variant="subtle"
+        color="gray"
         size="lg"
         disabled={page === 0}
         aria-label="Предыдущая страница"
@@ -35,7 +36,8 @@ export function Pagination({ page, size, total, onChange }: PaginationProps) {
         Страница {page + 1} из {pages}
       </Text>
       <ActionIcon
-        variant="default"
+        variant="subtle"
+        color="gray"
         size="lg"
         disabled={page + 1 >= pages}
         aria-label="Следующая страница"

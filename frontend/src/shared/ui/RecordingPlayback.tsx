@@ -3,6 +3,14 @@ import { IconPlayerPauseFilled, IconPlayerPlayFilled } from "@tabler/icons-react
 import { useEffect, useRef, useState } from "react";
 import { formatClock } from "@/shared/lib/format";
 
+let activeRecordingAudio: HTMLAudioElement | null = null;
+
+function releaseActiveRecording(node: HTMLAudioElement | null) {
+  if (activeRecordingAudio === node) {
+    activeRecordingAudio = null;
+  }
+}
+
 function playbackDuration(meta: number, hint: number | undefined, peak: number): number {
   const parts = [meta, hint ?? 0, peak].filter((value) => value > 0 && Number.isFinite(value));
   return parts.length ? Math.max(...parts) : 0;
@@ -51,10 +59,20 @@ export function RecordingPlayback({
       setCurrent(node.currentTime);
       setPeakTime((peak) => Math.max(peak, node.currentTime));
     };
-    const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
+    const onPlay = () => {
+      if (activeRecordingAudio && activeRecordingAudio !== node) {
+        activeRecordingAudio.pause();
+      }
+      activeRecordingAudio = node;
+      setPlaying(true);
+    };
+    const onPause = () => {
+      setPlaying(false);
+      releaseActiveRecording(node);
+    };
     const onEnded = () => {
       setPlaying(false);
+      releaseActiveRecording(node);
       onTime();
     };
     node.addEventListener("loadedmetadata", readMeta);
@@ -71,6 +89,8 @@ export function RecordingPlayback({
       node.removeEventListener("play", onPlay);
       node.removeEventListener("pause", onPause);
       node.removeEventListener("ended", onEnded);
+      node.pause();
+      releaseActiveRecording(node);
     };
   }, [src]);
 

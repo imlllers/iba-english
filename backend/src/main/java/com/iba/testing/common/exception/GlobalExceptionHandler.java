@@ -16,8 +16,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.apache.catalina.connector.ClientAbortException;
 
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -69,10 +72,37 @@ public class GlobalExceptionHandler {
                 .body(new ApiError("FORBIDDEN", "Недостаточно прав"));
     }
 
+    @ExceptionHandler({AsyncRequestNotUsableException.class, ClientAbortException.class})
+    public void handleClientDisconnect(Exception exception) {
+        if (!clientDisconnected(exception)) {
+            log.debug("Прервана отдача ответа клиенту", exception);
+        }
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleUnexpected(Exception exception) {
+        if (clientDisconnected(exception)) {
+            return null;
+        }
         log.error("Unexpected error", exception);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ApiError("INTERNAL", "Внутренняя ошибка"));
+    }
+
+    private static boolean clientDisconnected(Throwable throwable) {
+        while (throwable != null) {
+            if (throwable instanceof ClientAbortException) {
+                return true;
+            }
+            if (throwable instanceof IOException && "Broken pipe".equals(throwable.getMessage())) {
+                return true;
+            }
+            String message = throwable.getMessage();
+            if (message != null && message.contains("Broken pipe")) {
+                return true;
+            }
+            throwable = throwable.getCause();
+        }
+        return false;
     }
 }

@@ -34,7 +34,7 @@ export function OrderingContent({ question, update }: EditorProps) {
       <SettingsHint>
         {slots
           ? "Перетаскивает элементы из банка в пропуски. Лишние и текст вокруг – по желанию"
-          : "Меняет порядок готового списка. Ниже – правильный ответ"}
+          : "Меняет порядок элементов в списке. Ниже – правильный ответ"}
       </SettingsHint>
 
       <SegmentedChoice

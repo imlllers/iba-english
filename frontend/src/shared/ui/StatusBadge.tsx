@@ -1,24 +1,11 @@
 import { Badge } from "@mantine/core";
 import { STATUS_LABELS } from "@/shared/lib/labels";
-
-const COLORS: Record<string, string> = {
-  PUBLISHED: "teal",
-  AUTO_GRADED: "teal",
-  REVIEWED: "teal",
-  ACTIVE: "teal",
-  DRAFT: "iba",
-  IN_PROGRESS: "iba",
-  SUBMITTED: "iba",
-  NEEDS_REVIEW: "yellow",
-  SCHEDULED: "yellow",
-  OPEN: "teal",
-  CLOSED: "gray",
-  BLOCKED: "red",
-};
+import { STATUS_BADGE_FALLBACK, STATUS_BADGE_STYLES } from "@/shared/ui/statusBadgeStyles";
 
 export function StatusBadge({ status, label }: { status: string; label?: string }) {
+  const styles = STATUS_BADGE_STYLES[status] ?? STATUS_BADGE_FALLBACK;
   return (
-    <Badge variant="light" color={COLORS[status] ?? "gray"} size="md" fz={11}>
+    <Badge variant="light" size="md" fz={11} styles={{ root: styles }}>
       {label ?? STATUS_LABELS[status] ?? status}
     </Badge>
   );

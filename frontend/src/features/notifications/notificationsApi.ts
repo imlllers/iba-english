@@ -62,9 +62,9 @@ export const NOTIFICATION_GROUPS: { anchor: string; title: string; items: { type
     anchor: "notif-tests",
     title: "Тесты",
     items: [
-      { type: "TEST_OPENED", dated: true, label: "Тест открылся", description: "Наступила дата начала доступа к опубликованному тесту" },
-      { type: "TEST_CLOSING", dated: true, label: "Тест скоро закроется", description: "До окончания доступа осталось меньше суток" },
-      { type: "TEST_CLOSED", dated: true, label: "Тест закрылся", description: "Доступ закончился – сколько участников сдали и сколько ждут проверки" },
+      { type: "TEST_OPENED", dated: true, label: "Тест открылся", description: "Наступила дата начала проведения сохранённого теста в календаре" },
+      { type: "TEST_CLOSING", dated: true, label: "Тест скоро закроется", description: "До окончания теста осталось меньше часа" },
+      { type: "TEST_CLOSED", dated: true, label: "Тест закрылся", description: "Наступила дата окончания проведения теста в календаре" },
     ],
   },
   {

@@ -32,11 +32,12 @@ public class TeacherResultController {
     @GetMapping("/results")
     public Object list(@RequestParam(required = false) String q,
                        @RequestParam(required = false) UUID testId,
+                       @RequestParam(required = false) UUID accessId,
                        @RequestParam(required = false) AttemptStatus status,
                        @RequestParam(required = false) String level,
                        @RequestParam(defaultValue = "0") int page,
                        @RequestParam(defaultValue = "20") int size) {
-        return reviews.list(CurrentUser.require().getId(), testId, status, level == null || level.isBlank() ? null : level, q, page, Math.min(size, 100));
+        return reviews.list(CurrentUser.require().getId(), testId, accessId, status, level == null || level.isBlank() ? null : level, q, page, Math.min(size, 100));
     }
 
     @GetMapping("/attempts/{id}")

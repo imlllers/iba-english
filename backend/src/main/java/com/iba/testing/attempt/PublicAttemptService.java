@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.iba.testing.common.Tokens;
 import com.iba.testing.common.exception.ApiException;
-import com.iba.testing.test.AccessDates;
 import com.iba.testing.test.ListeningTiming;
 import com.iba.testing.test.ResultDisplay;
 import com.iba.testing.test.PartTiming;
@@ -15,14 +14,20 @@ import com.iba.testing.question.engine.GradeOutcome;
 import com.iba.testing.question.engine.QuestionEngines;
 import com.iba.testing.question.engine.QuestionSlots;
 import com.iba.testing.test.ExamTest;
-import com.iba.testing.test.ExamTestRepository;
+import com.iba.testing.test.TestAccess;
+import com.iba.testing.test.TestAccessRepository;
+import com.iba.testing.test.TestAccessService;
 import com.iba.testing.test.TestStatus;
 import com.iba.testing.test.TestVersion;
 import com.iba.testing.test.TestVersionRepository;
 import com.iba.testing.test.TestViews;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.iba.testing.notification.NotificationEvents;
 import com.iba.testing.scale.ScaleEvaluator;
@@ -33,6 +38,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -41,7 +47,8 @@ public class PublicAttemptService {
     private static final int MAX_ANSWER_CHARS = 100_000;
     private static final int TOEFL_SAVE_GRACE_SECONDS = 3;
 
-    private final ExamTestRepository tests;
+    private final TestAccessRepository testAccesses;
+    private final TestAccessService testAccessService;
     private final TestVersionRepository versions;
     private final TestAttemptRepository attempts;
     private final AnswerRepository answers;
@@ -53,12 +60,16 @@ public class PublicAttemptService {
     private final ResultMailer resultMailer;
     private final ApplicationEventPublisher events;
     private final PartPauseResolver partPauseResolver;
+    private final TransactionTemplate finishTx;
 
-    public PublicAttemptService(ExamTestRepository tests, TestVersionRepository versions, TestAttemptRepository attempts,
+    public PublicAttemptService(TestAccessRepository testAccesses, TestAccessService testAccessService,
+                                TestVersionRepository versions, TestAttemptRepository attempts,
                                 AnswerRepository answers, TestViews views, QuestionEngines grading, ObjectMapper mapper,
                                 Clock clock, ScaleEvaluator scales, ResultMailer resultMailer,
-                                ApplicationEventPublisher events, PartPauseResolver partPauseResolver) {
-        this.tests = tests;
+                                ApplicationEventPublisher events, PartPauseResolver partPauseResolver,
+                                PlatformTransactionManager transactions) {
+        this.testAccesses = testAccesses;
+        this.testAccessService = testAccessService;
         this.versions = versions;
         this.attempts = attempts;
         this.answers = answers;
@@ -70,23 +81,20 @@ public class PublicAttemptService {
         this.resultMailer = resultMailer;
         this.events = events;
         this.partPauseResolver = partPauseResolver;
+        this.finishTx = new TransactionTemplate(transactions);
+        this.finishTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Transactional(readOnly = true)
     public ObjectNode publishedTest(String publicToken) {
         Published published = requirePublished(publicToken);
-        ensureAvailable(published.version().getSettingsSnapshot());
-        return views.publicView(
-                published.version().getContentSnapshot(),
-                published.version().getSettingsSnapshot(),
-                published.test().getExamPreset());
+        return participantTestView(published);
     }
 
     @Transactional
     public ObjectNode start(String publicToken, String participantName, String participantEmail) {
         Published published = requirePublished(publicToken);
         JsonNode settings = published.version().getSettingsSnapshot();
-        ensureAvailable(settings);
         if (participantName == null || participantName.isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "NAME_REQUIRED", "Введите имя и фамилию");
         }
@@ -109,6 +117,7 @@ public class PublicAttemptService {
         TestAttempt attempt = new TestAttempt();
         attempt.setId(UUID.randomUUID());
         attempt.setTestVersion(published.version());
+        attempt.setTestAccess(published.access());
         attempt.setParticipantName(participantName == null || participantName.isBlank() ? null : participantName.trim());
         attempt.setParticipantEmail(email);
         attempt.setAccessTokenHash(Tokens.sha256(token));
@@ -131,10 +140,7 @@ public class PublicAttemptService {
             response.put("expiresAt", attempt.getExpiresAt().toString());
         }
         response.putNull("blockEndsAt");
-        response.set("test", views.publicView(
-                published.version().getContentSnapshot(),
-                settings,
-                published.test().getExamPreset()));
+        response.set("test", participantTestView(published));
         putAudioDone(response, attempt);
         putReadingProgress(response, attempt);
         return response;
@@ -364,7 +370,9 @@ public class PublicAttemptService {
 
     @Transactional
     public ObjectNode saveAnswer(String attemptToken, UUID questionId, JsonNode answerData) {
-        saveAnswerData(requireOpenAttempt(attemptToken), questionId, answerData);
+        TestAttempt attempt = lockInProgressAttempt(attemptToken);
+        saveAnswerData(attempt, questionId, answerData);
+        ensureAccessOpenOrSubmit(attempt);
         return mapper.createObjectNode().put("saved", true);
     }
 
@@ -437,46 +445,7 @@ public class PublicAttemptService {
         if (attempt.getStatus() != AttemptStatus.IN_PROGRESS) {
             return participantResult(attempt, false);
         }
-        OffsetDateTime now = OffsetDateTime.now(clock);
-        boolean needsReview = false;
-        BigDecimal score = BigDecimal.ZERO;
-        BigDecimal max = BigDecimal.ZERO;
-        String examType = attempt.getTestVersion().getSettingsSnapshot().path("examType").asText("CUSTOM");
-        for (JsonNode section : attempt.getTestVersion().getContentSnapshot().path("sections")) {
-            for (JsonNode question : section.path("questions")) {
-                UUID questionId = UUID.fromString(question.path("id").asText());
-                Answer answer = answers.findByAttemptAndQuestionId(attempt, questionId).orElse(null);
-                JsonNode data = answer == null ? mapper.createObjectNode() : answer.getAnswerData();
-                if (answer == null) {
-                    answer = new Answer();
-                    answer.setId(UUID.randomUUID());
-                    answer.setAttempt(attempt);
-                    answer.setQuestionId(questionId);
-                    answer.setAnswerData(data);
-                }
-                GradeOutcome outcome = grading.grade(question, data, examType);
-                answer.setMaxScore(outcome.max());
-                answer.setNeedsReview(outcome.needsReview());
-                answer.setAwardedScore(outcome.needsReview() ? null : outcome.awarded());
-                answers.save(answer);
-                max = max.add(outcome.max());
-                if (outcome.needsReview()) {
-                    needsReview = true;
-                } else if (outcome.awarded() != null) {
-                    score = score.add(outcome.awarded());
-                }
-            }
-        }
-        attempt.setSubmittedAt(now);
-        attempt.setScore(score.max(BigDecimal.ZERO));
-        attempt.setMaxScore(max);
-        attempt.setStatus(needsReview ? AttemptStatus.NEEDS_REVIEW : AttemptStatus.AUTO_GRADED);
-        scales.apply(attempt, answers.findByAttempt(attempt));
-        resultMailer.sendIfReady(attempt);
-        if (needsReview) {
-            var test = attempt.getTestVersion().getTest();
-            events.publishEvent(new NotificationEvents.AttemptNeedsReview(test.getOwner().getId(), attempt.getId(), test.getTitle(), attempt.getParticipantName()));
-        }
+        finishInProgressAttempt(attempt);
         return participantResult(attempt, false);
     }
 
@@ -493,6 +462,10 @@ public class PublicAttemptService {
         if (attempt.getStatus() != AttemptStatus.IN_PROGRESS) {
             throw new ApiException(HttpStatus.CONFLICT, "ALREADY_SUBMITTED", "Попытка уже отправлена");
         }
+        if (isAccessClosed(attempt)) {
+            submitAfterAccessClosed(attempt.getId());
+            throw new ApiException(HttpStatus.CONFLICT, "ACCESS_CLOSED", "Test access has ended");
+        }
         ObjectNode node = mapper.createObjectNode();
         node.put("status", attempt.getStatus().name());
         if (attempt.getExpiresAt() == null) {
@@ -502,10 +475,7 @@ public class PublicAttemptService {
         }
         putBlockEndsAt(node, attempt);
         putTimerEnds(node, attempt);
-        node.set("test", views.publicView(
-                attempt.getTestVersion().getContentSnapshot(),
-                attempt.getTestVersion().getSettingsSnapshot(),
-                attempt.getTestVersion().getTest().getExamPreset()));
+        node.set("test", participantTestView(attempt));
         var saved = node.putArray("answers");
         for (Answer answer : answers.findByAttempt(attempt)) {
             ObjectNode item = saved.addObject();
@@ -753,7 +723,7 @@ public class PublicAttemptService {
         return "test";
     }
 
-    private TestAttempt requireOpenAttempt(String attemptToken) {
+    private TestAttempt lockInProgressAttempt(String attemptToken) {
         TestAttempt attempt = attempts.findLockedByAccessTokenHash(Tokens.sha256(attemptToken))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Попытка не найдена"));
         if (attempt.getStatus() != AttemptStatus.IN_PROGRESS) {
@@ -763,6 +733,88 @@ public class PublicAttemptService {
             throw new ApiException(HttpStatus.CONFLICT, "TIME_EXPIRED", "Время теста истекло");
         }
         return attempt;
+    }
+
+    private TestAttempt requireOpenAttempt(String attemptToken) {
+        TestAttempt attempt = lockInProgressAttempt(attemptToken);
+        ensureAccessOpenOrSubmit(attempt);
+        return attempt;
+    }
+
+    private void ensureAccessOpenOrSubmit(TestAttempt attempt) {
+        if (!isAccessClosed(attempt)) {
+            return;
+        }
+        submitAfterAccessClosed(attempt.getId());
+        throw new ApiException(HttpStatus.CONFLICT, "ACCESS_CLOSED", "Test access has ended");
+    }
+
+    private void submitAfterAccessClosed(UUID attemptId) {
+        finishTx.executeWithoutResult(status -> attempts.findLockedById(attemptId).ifPresent(this::finishInProgressAttempt));
+    }
+
+    private boolean isAccessClosed(TestAttempt attempt) {
+        TestAccess testAccess = attempt.getTestAccess();
+        if (testAccess == null) {
+            return false;
+        }
+        return testAccessService.isClosed(testAccess, OffsetDateTime.now(clock));
+    }
+
+    private void finishInProgressAttempt(TestAttempt attempt) {
+        if (attempt.getStatus() != AttemptStatus.IN_PROGRESS) {
+            return;
+        }
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        boolean needsReview = false;
+        BigDecimal score = BigDecimal.ZERO;
+        BigDecimal max = BigDecimal.ZERO;
+        String examType = attempt.getTestVersion().getSettingsSnapshot().path("examType").asText("CUSTOM");
+        for (JsonNode section : attempt.getTestVersion().getContentSnapshot().path("sections")) {
+            for (JsonNode question : section.path("questions")) {
+                UUID questionId = UUID.fromString(question.path("id").asText());
+                Answer answer = answers.findByAttemptAndQuestionId(attempt, questionId).orElse(null);
+                JsonNode data = answer == null ? mapper.createObjectNode() : answer.getAnswerData();
+                if (answer == null) {
+                    answer = new Answer();
+                    answer.setId(UUID.randomUUID());
+                    answer.setAttempt(attempt);
+                    answer.setQuestionId(questionId);
+                    answer.setAnswerData(data);
+                }
+                GradeOutcome outcome = grading.grade(question, data, examType);
+                answer.setMaxScore(outcome.max());
+                answer.setNeedsReview(outcome.needsReview());
+                answer.setAwardedScore(outcome.needsReview() ? null : outcome.awarded());
+                answers.save(answer);
+                max = max.add(outcome.max());
+                if (outcome.needsReview()) {
+                    needsReview = true;
+                } else if (outcome.awarded() != null) {
+                    score = score.add(outcome.awarded());
+                }
+            }
+        }
+        attempt.setSubmittedAt(now);
+        attempt.setScore(score.max(BigDecimal.ZERO));
+        attempt.setMaxScore(max);
+        attempt.setStatus(needsReview ? AttemptStatus.NEEDS_REVIEW : AttemptStatus.AUTO_GRADED);
+        scales.apply(attempt, answers.findByAttempt(attempt));
+        resultMailer.sendIfReady(attempt);
+        if (needsReview) {
+            var test = attempt.getTestVersion().getTest();
+            events.publishEvent(new NotificationEvents.AttemptNeedsReview(test.getOwner().getId(), attempt.getId(), test.getTitle(), attempt.getParticipantName()));
+        }
+    }
+
+    @Scheduled(fixedDelay = 300_000, initialDelay = 120_000)
+    @Transactional
+    public void closeAttemptsAfterAccessEnds() {
+        for (TestAttempt attempt : attempts.findByStatus(AttemptStatus.IN_PROGRESS)) {
+            if (isAccessClosed(attempt)) {
+                finishInProgressAttempt(attempt);
+            }
+        }
     }
 
     private JsonNode requireQuestion(TestAttempt attempt, UUID questionId) {
@@ -1065,35 +1117,41 @@ public class PublicAttemptService {
     }
 
     private Published requirePublished(String publicToken) {
-        ExamTest test = tests.findByPublicToken(publicToken)
-                .filter(item -> item.getStatus() == TestStatus.PUBLISHED)
+        TestAccess testAccess = testAccesses.findByPublicToken(publicToken)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Тест не найден"));
-        OffsetDateTime expires = test.getPublicTokenExpiresAt();
-        if (expires != null && !OffsetDateTime.now(clock).isBefore(expires)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "LINK_EXPIRED", "Срок ссылки истёк");
+        ExamTest test = testAccess.getTest();
+        if (test.getStatus() != TestStatus.PUBLISHED) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Тест не найден");
         }
         TestVersion version = versions.findFirstByTestOrderByVersionNumberDesc(test)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Тест не найден"));
-        return new Published(test, version);
+        testAccessService.ensureParticipantWindow(testAccess);
+        return new Published(test, version, testAccess);
     }
 
-    private void ensureAvailable(JsonNode settings) {
-        if (!AccessDates.ENABLED) {
-            return;
-        }
-        OffsetDateTime now = OffsetDateTime.now(clock);
-        if (settings.path("availableFrom").isTextual()) {
-            OffsetDateTime from = OffsetDateTime.parse(settings.path("availableFrom").asText());
-            if (now.isBefore(from)) {
-                throw new ApiException(HttpStatus.FORBIDDEN, "NOT_OPEN", "Тест ещё не открыт");
-            }
-        }
-        if (settings.path("availableUntil").isTextual()) {
-            OffsetDateTime until = OffsetDateTime.parse(settings.path("availableUntil").asText());
-            if (now.isAfter(until)) {
-                throw new ApiException(HttpStatus.FORBIDDEN, "CLOSED", "Срок теста истёк");
-            }
-        }
+    private ObjectNode participantTestView(Published published) {
+        return views.publicView(
+                published.version().getContentSnapshot(),
+                settingsWithAccess(published.version().getSettingsSnapshot(), published.access()),
+                published.test().getExamPreset());
+    }
+
+    private ObjectNode participantTestView(TestAttempt attempt) {
+        JsonNode snapshot = attempt.getTestVersion().getSettingsSnapshot();
+        TestAccess testAccess = attempt.getTestAccess();
+        return views.publicView(
+                attempt.getTestVersion().getContentSnapshot(),
+                testAccess == null ? snapshot : settingsWithAccess(snapshot, testAccess),
+                attempt.getTestVersion().getTest().getExamPreset());
+    }
+
+    private JsonNode settingsWithAccess(JsonNode base, TestAccess testAccess) {
+        ObjectNode settings = base == null || base.isNull()
+                ? mapper.createObjectNode()
+                : base.deepCopy();
+        settings.put("availableFrom", testAccess.getAvailableFrom().toString());
+        settings.put("availableUntil", testAccess.getAvailableUntil().toString());
+        return settings;
     }
 
     private static boolean emailLooksValid(String email) {
@@ -1101,6 +1159,6 @@ public class PublicAttemptService {
         return at > 0 && at < email.length() - 1 && email.indexOf('@', at + 1) < 0;
     }
 
-    private record Published(ExamTest test, TestVersion version) {
+    private record Published(ExamTest test, TestVersion version, TestAccess access) {
     }
 }
