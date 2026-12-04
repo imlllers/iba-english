@@ -22,6 +22,7 @@ const SharePreviewPage = page(() => import("@/pages/SharePreviewPage/SharePrevie
 const MediaPage = page(() => import("@/pages/MediaPage/MediaPage"), "MediaPage");
 const ResultsPage = page(() => import("@/pages/ResultsPage/ResultsPage"), "ResultsPage");
 const ProfilePage = page(() => import("@/pages/ProfilePage/ProfilePage"), "ProfilePage");
+const CalendarPage = page(() => import("@/pages/CalendarPage/CalendarPage"), "CalendarPage");
 const AdminUsersPage = page(() => import("@/pages/AdminUsersPage/AdminUsersPage"), "AdminUsersPage");
 const AdminTestsPage = page(() => import("@/pages/AdminTestsPage/AdminTestsPage"), "AdminTestsPage");
 const AdminAuditPage = page(() => import("@/pages/AdminAuditPage/AdminAuditPage"), "AdminAuditPage");
@@ -45,6 +46,7 @@ export function AppRouter() {
           <Route element={<RequireRole role="TEACHER" />}>
             <Route path="/teacher" element={<Navigate to="/teacher/tests" replace />} />
             <Route path="/teacher/tests" element={<TestsPage />} />
+            <Route path="/teacher/calendar" element={<CalendarPage />} />
             <Route path="/teacher/media" element={<MediaPage />} />
             <Route path="/teacher/results/:attemptId?" element={<ResultsPage />} />
             <Route path="/teacher/settings" element={<ProfilePage />} />

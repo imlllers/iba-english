@@ -30,7 +30,7 @@ import { ApiError, errorMessage } from "@/shared/api/client";
 import { Loading } from "@/shared/ui/Loading";
 import { MmSsTimeInput } from "@/shared/ui/MmSsTimeInput";
 import { notify } from "@/shared/ui/notify";
-import { SaveIndicator, type SaveState } from "@/shared/ui/SaveIndicator";
+import type { SaveState } from "@/shared/ui/SaveIndicator";
 import { SettingsCard } from "@/shared/ui/SettingsCard";
 import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { SettingsSectionTitle } from "@/shared/ui/SettingsSectionTitle";
@@ -107,15 +107,15 @@ export function TestSettingsPage() {
 
   const publish = async () => {
     if (!(await flushMeta())) {
-      notify.warning("Перед публикацией сохраните изменения");
+      notify.warning("Сначала дождитесь автосохранения изменений");
       return;
     }
     setPublishing(true);
     try {
       setTest(await testsApi.publish(testId));
-      notify.success("Тест опубликован");
+      notify.success("Тест сохранён");
     } catch (failure) {
-      notify.error(errorMessage(failure, "Не удалось опубликовать тест"), { title: "Публикация" });
+      notify.error(errorMessage(failure, "Не удалось сохранить тест"), { title: "Тест" });
       const questionId = failure instanceof ApiError ? failure.fields.questionId : undefined;
       if (questionId) {
         navigate(`/teacher/tests/${testId}?focus=${questionId}`);
@@ -169,7 +169,7 @@ export function TestSettingsPage() {
             publishing={publishing}
             onPreview={() => void preview()}
             onPublish={() => void publish()}
-            save={<SaveIndicator state={meta.state as SaveState} />}
+            autosaveState={meta.state as SaveState}
             showFormatToolbar={false}
           />
         </AppShell.Header>

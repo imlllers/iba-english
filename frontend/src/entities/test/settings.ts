@@ -79,8 +79,6 @@ function defaultQuestionNumberScope(
   return toeicSw ? "section" : "test";
 }
 
-export const ACCESS_DATES_ENABLED = false;
-
 export const RESULT_DISPLAY_ENABLED = false;
 
 export const RESULT_REVIEW_ENABLED = false;
@@ -103,10 +101,6 @@ export function resultReviewEnabled(examType?: ExamDisplayType | null): boolean 
 
 export function errorExplanationsEnabled(_examType?: ExamDisplayType | null): boolean {
   return ERROR_EXPLANATIONS_ENABLED;
-}
-
-export function accessDatesEnabled(examType?: ExamDisplayType | null): boolean {
-  return ACCESS_DATES_ENABLED || isOfficialExamType(examType);
 }
 
 export const DISABLED_EXAM_TYPES: ReadonlySet<ExamDisplayType> = new Set<ExamDisplayType>();

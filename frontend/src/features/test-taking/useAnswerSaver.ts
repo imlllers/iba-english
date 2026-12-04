@@ -6,7 +6,7 @@ import { publicApi } from "./publicApi";
 
 const DELAY = 700;
 const RETRY = 5000;
-const FINAL = new Set(["TIME_EXPIRED", "ALREADY_SUBMITTED"]);
+const FINAL = new Set(["TIME_EXPIRED", "ALREADY_SUBMITTED", "ACCESS_CLOSED"]);
 const SKIP = new Set([
   "SECTION_EXPIRED",
   "PART_EXPIRED",

@@ -1,11 +1,9 @@
 import { Alert, Box, Button, Card, Group, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ACCESS_DATES_ENABLED } from "@/entities/test/settings";
 import { normalizeExamDisplayType } from "@/entities/test/settings";
 import type { PublicTest } from "@/entities/test/types";
 import { instructionHasContent, toInstructionDoc } from "@/features/question-types/content/instructionDoc";
 import { PromptView } from "@/features/question-types/prompt/PromptView";
-import { formatDateTime } from "@/shared/lib/format";
 import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { PreventExamCopy } from "./PreventExamCopy";
 import { TakeCenteredPage } from "./TakeCenteredPage";
@@ -153,9 +151,6 @@ export function TestIntro({ test, starting, error, notice, submitLabel = "Start 
         </Box>
       ) : null}
       {notice}
-      {ACCESS_DATES_ENABLED && test.settings.availableUntil && (
-        <SettingsHint>Available until {formatDateTime(test.settings.availableUntil)}</SettingsHint>
-      )}
       {focusLimit > 0 && (
         <SettingsHint>
           Do not switch tabs or windows: after {focusLimit} {focusLimit === 1 ? "warning" : "warnings"} your attempt will be submitted automatically

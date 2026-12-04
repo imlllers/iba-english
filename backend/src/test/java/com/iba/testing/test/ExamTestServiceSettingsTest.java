@@ -14,6 +14,8 @@ import com.iba.testing.section.TestSectionRepository;
 import com.iba.testing.template.ExamTemplateService;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,7 +39,9 @@ class ExamTestServiceSettingsTest {
             mock(AuditService.class),
             mock(PlatformService.class),
             new ObjectMapper(),
-            mock(TestCopyService.class));
+            mock(TestCopyService.class),
+            mock(TestAccessService.class),
+            Clock.systemUTC());
 
     @Test
     void cleanSettingsDefaultsTimingFlagsOff() {

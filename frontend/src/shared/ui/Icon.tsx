@@ -54,6 +54,7 @@ const PATHS = {
   book: "M3.5 3h5.5a2.5 2.5 0 0 1 2.5 2.5v9H3.5zM3.5 6.5h6.5M3.5 9.5h6.5M10.5 5.5V14",
   headphones: "M3.5 8.5v3.5a1.5 1.5 0 0 0 1.5 1.5H5v-7h2.5a3.5 3.5 0 0 1 7 0V5.5h1a1.5 1.5 0 0 1 1.5 1.5v3.5",
   pencil: "M11.8 2.7a1.2 1.2 0 0 1 1.7 1.7L5.2 12.9 2.5 13.5l.6-2.7z",
+  more: "M3.5 8h.01M8 8h.01M12.5 8h.01",
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -65,7 +66,7 @@ export function Icon({ name, size = 16, filled }: { name: IconName; size?: numbe
         d={PATHS[name]}
         fill={filled ? "currentColor" : "none"}
         stroke="currentColor"
-        strokeWidth={filled ? 0 : name === "grip" ? 2.5 : 1.5}
+        strokeWidth={filled ? 0 : name === "grip" || name === "more" ? 2.5 : 1.5}
         strokeLinecap="round"
         strokeLinejoin="round"
       />

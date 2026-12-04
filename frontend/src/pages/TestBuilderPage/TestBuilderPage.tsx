@@ -23,7 +23,7 @@ import { ApiError, errorMessage } from "@/shared/api/client";
 import { Icon } from "@/shared/ui/Icon";
 import { Loading } from "@/shared/ui/Loading";
 import { notify } from "@/shared/ui/notify";
-import { SaveIndicator, type SaveState } from "@/shared/ui/SaveIndicator";
+import type { SaveState } from "@/shared/ui/SaveIndicator";
 import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { QuestionEditor } from "@/features/question-types/QuestionEditor";
 import { QuestionLivePreview } from "@/features/question-types/QuestionLivePreview";
@@ -572,15 +572,15 @@ function TestBuilderPageInner() {
 
   const publish = async () => {
     if (!(await flushAll())) {
-      notify.warning("Перед публикацией сохраните изменения");
+      notify.warning("Сначала дождитесь автосохранения изменений");
       return;
     }
     setPublishing(true);
     try {
       setTest(await testsApi.publish(test.id), true);
-      notify.success("Тест опубликован");
+      notify.success("Тест сохранён");
     } catch (failure) {
-      notify.error(errorMessage(failure, "Не удалось опубликовать тест"), { title: "Публикация" });
+      notify.error(errorMessage(failure, "Не удалось сохранить тест"), { title: "Тест" });
       const questionId = failure instanceof ApiError ? failure.fields.questionId : undefined;
       const target = questionId ? findQuestion(test, questionId) : null;
       if (target) {
@@ -699,7 +699,7 @@ function TestBuilderPageInner() {
             publishing={publishing}
             onPreview={() => void preview()}
             onPublish={() => void publish()}
-            save={<SaveIndicator state={combine(draft.state, meta.state)} />}
+            autosaveState={combine(draft.state, meta.state)}
           />
         </AppShell.Header>
         <AppShell.Navbar p={0} withBorder={false}>
@@ -900,13 +900,13 @@ function BuilderHeader({
   publishing,
   onPreview,
   onPublish,
-  save,
+  autosaveState,
 }: {
   test: ExamTest;
   publishing: boolean;
   onPreview: () => void;
   onPublish: () => void;
-  save: ReactNode;
+  autosaveState: SaveState;
 }) {
   return (
     <BuilderBar
@@ -915,7 +915,7 @@ function BuilderHeader({
       publishing={publishing}
       onPreview={onPreview}
       onPublish={onPublish}
-      save={save}
+      autosaveState={autosaveState}
     />
   );
 }

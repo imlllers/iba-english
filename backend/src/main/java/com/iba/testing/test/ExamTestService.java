@@ -33,6 +33,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -62,12 +63,14 @@ public class ExamTestService {
     private final PlatformService platform;
     private final ObjectMapper mapper;
     private final TestCopyService copies;
+    private final TestAccessService testAccesses;
+    private final Clock clock;
 
     public ExamTestService(ExamTestRepository tests, TestSectionRepository sections, SectionPartRepository parts,
                            QuestionRepository questions, TestVersionRepository versions, TestAttemptRepository attempts,
                            ExamAccess access, TestViews views, PresetCatalog presets, ExamTemplateService examTemplates,
                            ScoreScaleService scoreScales, QuestionEngines engines, AuditService audit, PlatformService platform,
-                           ObjectMapper mapper, TestCopyService copies) {
+                           ObjectMapper mapper, TestCopyService copies, TestAccessService testAccesses, Clock clock) {
         this.tests = tests;
         this.sections = sections;
         this.parts = parts;
@@ -84,6 +87,8 @@ public class ExamTestService {
         this.platform = platform;
         this.mapper = mapper;
         this.copies = copies;
+        this.testAccesses = testAccesses;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -99,24 +104,7 @@ public class ExamTestService {
         if (test.getStatus() != TestStatus.PUBLISHED || latest == null) {
             return "DRAFT";
         }
-        OffsetDateTime now = OffsetDateTime.now();
-        if (test.getPublicToken() == null
-                || (test.getPublicTokenExpiresAt() != null && !test.getPublicTokenExpiresAt().isAfter(now))) {
-            return "CLOSED";
-        }
-        if (!AccessDates.ENABLED) {
-            return "OPEN";
-        }
-        JsonNode settings = latest.getSettingsSnapshot() == null ? test.getSettings() : latest.getSettingsSnapshot();
-        OffsetDateTime until = settingMoment(settings, "availableUntil");
-        if (until != null && now.isAfter(until)) {
-            return "CLOSED";
-        }
-        OffsetDateTime from = settingMoment(settings, "availableFrom");
-        if (from != null && now.isBefore(from)) {
-            return "SCHEDULED";
-        }
-        return "OPEN";
+        return testAccesses.accessStatus(test);
     }
 
     public PageResponse<ObjectNode> pageByAccess(String status, int page, int size,
@@ -166,7 +154,7 @@ public class ExamTestService {
     @Transactional
     public ObjectNode create(UUID ownerId, CreateTestRequest request) {
         var owner = access.requireUser(ownerId);
-        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime now = OffsetDateTime.now(clock);
         ExamTest test = new ExamTest();
         test.setId(UUID.randomUUID());
         test.setOwner(owner);
@@ -456,7 +444,7 @@ public class ExamTestService {
         if (request.settings() != null) {
             test.setSettings(cleanSettings(request.settings()));
         }
-        test.setUpdatedAt(OffsetDateTime.now());
+        test.setUpdatedAt(OffsetDateTime.now(clock));
         tests.save(test);
         return detail(test);
     }
@@ -504,9 +492,8 @@ public class ExamTestService {
         version.setVersionNumber(next);
         version.setContentSnapshot(views.snapshot(test));
         version.setSettingsSnapshot(test.getSettings().deepCopy());
-        version.setPublishedAt(OffsetDateTime.now());
+        version.setPublishedAt(OffsetDateTime.now(clock));
         versions.save(version);
-        openLink(test, false);
         test.setStatus(TestStatus.PUBLISHED);
         test.setUpdatedAt(version.getPublishedAt());
         audit.record(ownerId, "TEST_PUBLISHED", "TEST", test.getId(), audit.details("title", test.getTitle()).put("version", next));
@@ -516,9 +503,12 @@ public class ExamTestService {
     @Transactional
     public ObjectNode revokeLink(UUID ownerId, UUID testId) {
         ExamTest test = access.requireOwned(testId, ownerId);
-        test.setPublicToken(null);
-        test.setPublicTokenExpiresAt(null);
-        test.setUpdatedAt(OffsetDateTime.now());
+        TestAccess open = testAccesses.findOpenAccess(test.getId());
+        if (open == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "NO_OPEN_ACCESS", "Сейчас тест не проводится");
+        }
+        testAccesses.revokeToken(open);
+        test.setUpdatedAt(OffsetDateTime.now(clock));
         audit.record(ownerId, "LINK_REVOKED", "TEST", test.getId(), audit.details("title", test.getTitle()));
         return detail(test);
     }
@@ -527,9 +517,13 @@ public class ExamTestService {
     public ObjectNode rotateLink(UUID ownerId, UUID testId) {
         ExamTest test = access.requireOwned(testId, ownerId);
         if (test.getStatus() != TestStatus.PUBLISHED) {
-            throw new ApiException(HttpStatus.CONFLICT, "NOT_PUBLISHED", "Сначала опубликуйте тест");
+            throw new ApiException(HttpStatus.CONFLICT, "NOT_PUBLISHED", "Сначала сохраните тест в конструкторе");
         }
-        openLink(test, true);
+        TestAccess open = testAccesses.findOpenAccess(test.getId());
+        if (open == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "NO_OPEN_ACCESS", "Сейчас тест не проводится");
+        }
+        testAccesses.rotateToken(open);
         audit.record(ownerId, "LINK_ROTATED", "TEST", test.getId(), audit.details("title", test.getTitle()));
         return detail(test);
     }
@@ -553,6 +547,9 @@ public class ExamTestService {
         node.put("accessStatus", accessStatus(test, latest));
         JsonNode raw = test.getSettings();
         node.set("settings", cleanSettings(raw == null || raw.isNull() ? mapper.createObjectNode() : raw));
+        if (test.getStatus() == TestStatus.PUBLISHED) {
+            putAccessFields(node, test);
+        }
         return node;
     }
 
@@ -573,28 +570,53 @@ public class ExamTestService {
                 : null;
         node.put("accessStatus", accessStatus(test, latest));
         node.put("hasUnpublishedChanges", latest != null && test.getUpdatedAt().isAfter(latest.getPublishedAt()));
-        if (test.getPublicToken() != null) {
-            node.put("publicToken", test.getPublicToken());
-        } else {
-            node.putNull("publicToken");
-        }
-        if (test.getPublicTokenExpiresAt() != null) {
-            node.put("publicTokenExpiresAt", test.getPublicTokenExpiresAt().toString());
-        } else {
-            node.putNull("publicTokenExpiresAt");
-        }
         if (test.getSharedFromName() != null && !test.getSharedFromName().isBlank()) {
             node.put("sharedFromName", test.getSharedFromName());
+        }
+        if (test.getStatus() == TestStatus.PUBLISHED) {
+            putAccessSummaryFields(node, test);
+        } else {
+            node.put("extraAccessCount", 0);
+            node.putNull("currentAccess");
         }
         return node;
     }
 
-    private void openLink(ExamTest test, boolean replaceToken) {
-        if (replaceToken || test.getPublicToken() == null) {
-            test.setPublicToken(Tokens.random());
+    private void putAccessFields(ObjectNode node, ExamTest test) {
+        putAccessSummaryFields(node, test);
+        ArrayNode accesses = node.putArray("accesses");
+        for (TestAccess item : testAccesses.listByTest(test.getId())) {
+            accesses.add(testAccesses.toJson(item));
         }
-        int hours = platform.linkLifetimeHours();
-        test.setPublicTokenExpiresAt(hours <= 0 ? null : OffsetDateTime.now().plusHours(hours));
+    }
+
+    private void putAccessSummaryFields(ObjectNode node, ExamTest test) {
+        var accessList = testAccesses.listByTest(test.getId());
+        TestAccess display = testAccesses.pickDisplayAccess(accessList);
+        node.put("extraAccessCount", testAccesses.extraAccessCount(accessList, display));
+        if (display != null) {
+            node.set("currentAccess", testAccesses.toJson(display));
+        } else {
+            node.putNull("currentAccess");
+        }
+    }
+
+    void syncLatestSnapshotSettings(ExamTest test) {
+        versions.findFirstByTestOrderByVersionNumberDesc(test).ifPresent(version -> {
+            JsonNode current = test.getSettings();
+            version.setSettingsSnapshot(current == null || current.isNull() ? mapper.createObjectNode() : current.deepCopy());
+            versions.save(version);
+        });
+    }
+
+    JsonNode publishedSettings(ExamTest test) {
+        if (test.getStatus() != TestStatus.PUBLISHED) {
+            return mapper.createObjectNode();
+        }
+        return versions.findFirstByTestOrderByVersionNumberDesc(test)
+                .map(TestVersion::getSettingsSnapshot)
+                .filter(snapshot -> snapshot != null && !snapshot.isNull())
+                .orElseGet(mapper::createObjectNode);
     }
 
     public ObjectNode cleanSettings(JsonNode source) {
@@ -710,13 +732,6 @@ public class ExamTestService {
                 }
             }
         }
-        OffsetDateTime from = moment(source.path("availableFrom"), "availableFrom");
-        OffsetDateTime until = moment(source.path("availableUntil"), "availableUntil");
-        if (from != null && until != null && !until.isAfter(from)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "Окончание доступа должно быть позже начала");
-        }
-        putMoment(settings, "availableFrom", from);
-        putMoment(settings, "availableUntil", until);
         settings.put("emailResultToParticipant", emailResultToParticipant);
         JsonNode scale = source.path("scoreScale");
         if (scale.isObject() && scale.path("scale").isObject() && scale.path("sections").isArray()) {
@@ -737,7 +752,7 @@ public class ExamTestService {
         try {
             return OffsetDateTime.parse(value.asText());
         } catch (DateTimeParseException exception) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "Некорректная дата доступа", Map.of(field, "Некорректная дата"));
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "Некорректная дата", Map.of(field, "Некорректная дата"));
         }
     }
 

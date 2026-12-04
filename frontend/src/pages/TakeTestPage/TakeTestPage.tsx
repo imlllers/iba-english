@@ -16,8 +16,8 @@ import { waitForSpeakingUploads } from "@/features/question-types/engines/speaki
 import { attemptStorageKey } from "@/features/test-taking/attemptLeaveLock";
 import { useAnswerSaver } from "@/features/test-taking/useAnswerSaver";
 import { ApiError } from "@/shared/api/client";
+import { TakeStatusPage } from "@/features/test-taking/TakeStatusPage";
 import { Loading } from "@/shared/ui/Loading";
-import { MessagePage } from "@/shared/ui/MessagePage";
 
 type Running = { token: string; test: PublicTest; expiresAt: string | null; blockEndsAt: string | null };
 
@@ -32,6 +32,17 @@ function withoutNullEnds(ends?: Record<string, string | null>) {
     }
   }
   return next;
+}
+
+const opensDayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
+const opensTimeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+function formatTestOpensAt(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "Ask your teacher when the test is available";
+  }
+  return `You can begin on ${opensDayFormat.format(date)} at ${opensTimeFormat.format(date)}`;
 }
 
 export function TakeTestPage() {
@@ -66,7 +77,7 @@ export function TakeTestPage() {
     retry: false,
   });
 
-  const submit = useCallback(async (attemptToken: string) => {
+  const submit = useCallback(async (attemptToken: string, options?: { accessClosed?: boolean }) => {
     if (submitted.current) {
       return;
     }
@@ -77,7 +88,10 @@ export function TakeTestPage() {
       await publicApi.submit(attemptToken);
       localStorage.removeItem(storedAttemptKey);
       sessionStorage.removeItem(`iba-focus-loss:${attemptToken}`);
-      navigate(`/attempt/${attemptToken}/result`, { replace: true });
+      navigate(`/attempt/${attemptToken}/result`, {
+        replace: true,
+        state: options?.accessClosed ? { accessClosed: true } : undefined,
+      });
     } catch (failure) {
       submitted.current = false;
       setSubmitError("Could not submit your answers. Check your connection and try again");
@@ -87,8 +101,8 @@ export function TakeTestPage() {
   }, [navigate, storedAttemptKey]);
 
   const onFinal = useCallback((code: string) => {
-    if (token && (code === "TIME_EXPIRED" || code === "ALREADY_SUBMITTED")) {
-      void submit(token);
+    if (token && (code === "TIME_EXPIRED" || code === "ALREADY_SUBMITTED" || code === "ACCESS_CLOSED")) {
+      void submit(token, { accessClosed: code === "ACCESS_CLOSED" });
     }
   }, [token, submit]);
 
@@ -97,6 +111,24 @@ export function TakeTestPage() {
     await waitForSpeakingUploads();
     return saver.flush();
   }, [saver.flush]);
+
+  const accessUntil = running?.test.settings.availableUntil ?? null;
+
+  useEffect(() => {
+    if (!running || !accessUntil) {
+      return;
+    }
+    const close = () => {
+      void persistAnswers().finally(() => void submit(running.token, { accessClosed: true }));
+    };
+    const delay = new Date(accessUntil).getTime() - Date.now();
+    if (delay <= 0) {
+      close();
+      return;
+    }
+    const timer = window.setTimeout(close, delay);
+    return () => window.clearTimeout(timer);
+  }, [running, accessUntil, persistAnswers, submit]);
 
   useEffect(() => {
     const stored = localStorage.getItem(storedAttemptKey);
@@ -352,14 +384,23 @@ export function TakeTestPage() {
   }
 
   if (intro.isError || !intro.data) {
-    const code = intro.error instanceof ApiError ? intro.error.code : "";
-    const title = code === "NOT_OPEN" ? "The test is not open yet" : code === "CLOSED" ? "The test is closed" : "The test is unavailable";
+    const apiError = intro.error instanceof ApiError ? intro.error : null;
+    const code = apiError?.code ?? "";
+    const title = code === "NOT_OPEN" ? "This test is not available yet" : code === "CLOSED" ? "The test is closed" : "The test is unavailable";
+    const opensAt = apiError?.fields.availableFrom;
+    const body = code === "NOT_OPEN"
+      ? (opensAt ? formatTestOpensAt(opensAt) : "Ask your teacher when the test is available")
+      : code === "CLOSED"
+        ? "The test is no longer available"
+        : "The link has expired or the test is no longer published. Ask your teacher for a new link";
     return (
-      <MessagePage title={title}>
-        {code === "NOT_OPEN" || code === "CLOSED"
-          ? "Ask your teacher when the test is available"
-          : "The link has expired or the test is no longer published. Ask your teacher for a new link"}
-      </MessagePage>
+      <TakeStatusPage
+        title={title}
+        examType={apiError?.fields.examType}
+        examPreset={apiError?.fields.examPreset}
+      >
+        {body}
+      </TakeStatusPage>
     );
   }
 

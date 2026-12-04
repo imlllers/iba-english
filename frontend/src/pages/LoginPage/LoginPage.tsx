@@ -126,13 +126,13 @@ export function LoginPage() {
                       label: {
                         fontSize: "var(--mantine-font-size-sm)",
                         lineHeight: "var(--mantine-line-height-sm)",
-                        fontWeight: 500,
+                        fontWeight: 600,
                       },
                     }}
                   />
                 )}
               />
-              <Anchor component={Link} to="/forgot-password" size="sm">
+              <Anchor component={Link} to="/forgot-password" size="sm" fw={600}>
                 Забыли пароль?
               </Anchor>
             </Group>

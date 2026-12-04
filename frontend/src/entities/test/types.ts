@@ -106,6 +106,14 @@ export type Section = {
   questions: Question[];
 };
 
+export type TestAccessSummary = {
+  id: string;
+  testId: string;
+  availableFrom: string;
+  availableUntil: string;
+  publicToken: string | null;
+};
+
 export type TestSummary = {
   id: string;
   title: string;
@@ -114,10 +122,10 @@ export type TestSummary = {
   questionCount: number;
   updatedAt: string;
   publishedAt?: string | null;
-  publicToken: string | null;
-  publicTokenExpiresAt?: string | null;
   accessStatus?: AccessStatus;
   hasUnpublishedChanges?: boolean;
+  currentAccess?: TestAccessSummary | null;
+  extraAccessCount?: number;
   ownerEmail?: string;
   ownerName?: string;
   sharedFromName?: string;
@@ -129,6 +137,7 @@ export type ExamTest = TestSummary & {
   publishedVersion: number;
   hasUnpublishedChanges: boolean;
   sections: Section[];
+  accesses?: TestAccessSummary[];
 };
 
 export type PresetSectionSkeleton = {

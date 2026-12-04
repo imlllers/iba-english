@@ -1,9 +1,9 @@
 import { Box, Button, Group, Stack, Text } from "@mantine/core";
-import type { ReactNode } from "react";
 import type { ExamTest } from "@/entities/test/types";
 import { FormatToolbarHost } from "@/features/question-types/prompt/RichTextEditor";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
+import { SaveIndicator, type SaveState } from "@/shared/ui/SaveIndicator";
 
 export type BuilderWorkspace = "builder" | "settings";
 
@@ -13,7 +13,7 @@ type BuilderBarProps = {
   publishing: boolean;
   onPreview: () => void;
   onPublish: () => void;
-  save?: ReactNode;
+  autosaveState?: SaveState;
   showFormatToolbar?: boolean;
 };
 
@@ -23,12 +23,14 @@ export function BuilderBar({
   publishing,
   onPreview,
   onPublish,
-  save,
+  autosaveState,
   showFormatToolbar = workspace === "builder",
 }: BuilderBarProps) {
-  const publication = test.status === "PUBLISHED" ? (
+  const updateMode = test.status === "PUBLISHED" && Boolean(test.hasUnpublishedChanges);
+
+  const publication = updateMode ? (
     <Text size="sm" c="dimmed" fw={500} style={{ whiteSpace: "nowrap" }}>
-      {test.hasUnpublishedChanges ? "Изменения не опубликованы" : "Опубликовано"}
+      Есть изменения
     </Text>
   ) : null;
 
@@ -68,16 +70,15 @@ export function BuilderBar({
           <IconButton size="lg" label="Демо-версия" onClick={onPreview}>
             <Icon name="eye" size={20} />
           </IconButton>
-          <Button
-            loading={publishing}
-            onClick={onPublish}
-          >
-            {publishing ? "Публикация…" : test.status === "PUBLISHED" ? "Обновить" : "Опубликовать"}
+          <Button loading={publishing} onClick={onPublish}>
+            {publishing
+              ? updateMode ? "Обновление…" : "Сохранение…"
+              : updateMode ? "Обновить" : "Сохранить"}
           </Button>
         </Group>
       </Group>
 
-      {(save || publication) && (
+      {(publication || autosaveState) && (
         <Box
           pos="absolute"
           top="100%"
@@ -87,7 +88,7 @@ export function BuilderBar({
         >
           <Stack gap={0} align="flex-end">
             {publication}
-            {save}
+            {autosaveState ? <SaveIndicator state={autosaveState} /> : null}
           </Stack>
         </Box>
       )}

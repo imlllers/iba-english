@@ -1,6 +1,6 @@
 import { AppShell, Box, Burger, Group, NavLink as MantineNavLink, ScrollArea, Stack, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useContext } from "react";
+import { useContext, useLayoutEffect } from "react";
 import { Link, Outlet, useLocation, type To } from "react-router-dom";
 import type { Role } from "@/entities/user/types";
 import { useSession } from "@/features/auth/useSession";
@@ -22,6 +22,7 @@ import {
 } from "@tabler/icons-react";
 import { Icon } from "@/shared/ui/Icon";
 import { UserAvatar } from "@/shared/ui/UserAvatar";
+import { ScrollToTopButton } from "@/shared/ui/ScrollToTopButton";
 import { SidebarLogo } from "@/shared/ui/SidebarLogo";
 import { sidebarNavLinkProps } from "@/shared/ui/sidebarNav";
 import { HeaderSlotProvider, SetHeaderSlotContext } from "./headerSlot";
@@ -44,7 +45,7 @@ type NavEntry =
 const NAV: Record<Role, NavEntry[]> = {
   TEACHER: [
     { type: "link", item: { to: "/teacher/tests", label: "Созданные тесты", icon: IconClipboardList } },
-    { type: "link", item: { to: "/teacher/calendar", label: "Календарь", icon: IconCalendar, disabled: true } },
+    { type: "link", item: { to: "/teacher/calendar", label: "Календарь", icon: IconCalendar } },
     { type: "link", item: { to: "/teacher/results", label: "Результаты", icon: IconChartBar } },
     { type: "link", item: { to: "/teacher/media", label: "Материалы", icon: IconFolder } },
     {
@@ -117,8 +118,12 @@ export function Shell({ role }: { role: Role }) {
   const location = useLocation();
   const [opened, { toggle, close }] = useDisclosure();
   const logout = useLogout();
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
   return (
     <HeaderSlotProvider>
+      <ScrollToTopButton />
       <AppShell
         layout="alt"
         header={{ height: "var(--chrome-header-height)" }}
@@ -230,7 +235,7 @@ export function Shell({ role }: { role: Role }) {
           </Stack>
         </AppShell.Navbar>
 
-        <AppShell.Main style={{ paddingBottom: "var(--page-pad-bottom)" }}>
+        <AppShell.Main>
           <Box py="sm" className="iba-grid-cols-3-12" style={gridContentStyle}>
             <Outlet />
           </Box>

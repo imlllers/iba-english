@@ -1,6 +1,7 @@
 package com.iba.testing.attempt;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.iba.testing.test.TestAccess;
 import com.iba.testing.test.TestVersion;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -28,6 +29,10 @@ public class TestAttempt {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "test_version_id", nullable = false)
     private TestVersion testVersion;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "access_id")
+    private TestAccess testAccess;
 
     @Column(name = "participant_name", length = 120)
     private String participantName;
@@ -89,6 +94,14 @@ public class TestAttempt {
 
     public void setTestVersion(TestVersion testVersion) {
         this.testVersion = testVersion;
+    }
+
+    public TestAccess getTestAccess() {
+        return testAccess;
+    }
+
+    public void setTestAccess(TestAccess testAccess) {
+        this.testAccess = testAccess;
     }
 
     public String getParticipantName() {

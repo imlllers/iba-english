@@ -1,5 +1,6 @@
 import { api, json, queryString } from "@/shared/api/client";
 import type { Page } from "@/shared/api/types";
+import { fetchAllPages } from "@/shared/lib/fetchAllPages";
 import type { ContentItem, Doc, Question, QuestionType } from "@/entities/question/types";
 import type { AccessStatus, ExamTest, PartExample, Preset, PublicTest, SectionType, TestSettings, TestSummary } from "@/entities/test/types";
 
@@ -46,6 +47,8 @@ export type MaterialBlockInput = {
 export const testsApi = {
   presets: () => api<Preset[]>("/api/teacher/presets"),
   list: (query: TestListQuery) => api<Page<TestSummary>>(`${base}${queryString(query)}`),
+  listAll: (query: Omit<TestListQuery, "page" | "size"> = {}) =>
+    fetchAllPages((page, size) => testsApi.list({ ...query, page, size })),
   get: (id: string) => api<ExamTest>(`${base}/${id}`),
   create: (input: { title: string; description: string; examPreset?: string | null; templateId?: string | null }) =>
     api<ExamTest>(base, json("POST", input)),

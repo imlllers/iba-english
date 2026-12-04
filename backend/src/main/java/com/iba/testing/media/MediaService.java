@@ -11,7 +11,9 @@ import com.iba.testing.common.exception.ApiException;
 import com.iba.testing.config.AppProperties;
 import com.iba.testing.platform.PlatformService;
 import com.iba.testing.test.ExamTest;
-import com.iba.testing.test.ExamTestRepository;
+import com.iba.testing.test.TestAccess;
+import com.iba.testing.test.TestAccessRepository;
+import com.iba.testing.test.TestAccessService;
 import com.iba.testing.test.TestStatus;
 import com.iba.testing.test.TestVersionRepository;
 import com.iba.testing.user.UserAccount;
@@ -81,7 +83,8 @@ public class MediaService {
     private final MediaAssetRepository assets;
     private final MediaFolderRepository folders;
     private final UserAccountRepository users;
-    private final ExamTestRepository tests;
+    private final TestAccessRepository testAccesses;
+    private final TestAccessService testAccessService;
     private final TestVersionRepository versions;
     private final TestAttemptRepository attempts;
     private final PlatformService platform;
@@ -89,12 +92,14 @@ public class MediaService {
     private final ObjectMapper mapper;
 
     public MediaService(MediaAssetRepository assets, MediaFolderRepository folders, UserAccountRepository users,
-                        ExamTestRepository tests, TestVersionRepository versions, TestAttemptRepository attempts,
+                        TestAccessRepository testAccesses, TestAccessService testAccessService,
+                        TestVersionRepository versions, TestAttemptRepository attempts,
                         PlatformService platform, AppProperties properties, ObjectMapper mapper) {
         this.assets = assets;
         this.folders = folders;
         this.users = users;
-        this.tests = tests;
+        this.testAccesses = testAccesses;
+        this.testAccessService = testAccessService;
         this.versions = versions;
         this.attempts = attempts;
         this.platform = platform;
@@ -229,22 +234,19 @@ public class MediaService {
     public void deleteFolder(UUID ownerId, UUID folderId) {
         UserAccount owner = users.findById(ownerId).orElseThrow();
         MediaFolder folder = requireOwnedFolder(owner, folderId);
-        UUID deleteId = folder.getId();
-        MediaFolder parent = folder.getParent();
-        UUID parentId = parent == null ? null : parent.getId();
-        for (MediaFolder child : folders.findByParent(folder)) {
-            if (folders.existsSiblingNameForDelete(owner, parentId, child.getName(), child.getId(), deleteId)) {
-                child.setName(uniqueName(owner, parentId, child.getName(), child.getId()));
-            }
-            child.setParent(parent);
-            folders.saveAndFlush(child);
+        deleteFolderTree(folder);
+    }
+
+    private void deleteFolderTree(MediaFolder folder) {
+        for (MediaFolder child : new ArrayList<>(folders.findByParent(folder))) {
+            deleteFolderTree(child);
         }
-        if (parent == null) {
-            assets.clearFolder(folder);
-        } else {
-            assets.moveAllFromFolder(folder, parent);
+        for (MediaAsset asset : new ArrayList<>(assets.findByFolder(folder))) {
+            asset.setInLibrary(false);
+            asset.setFolder(null);
+            assets.save(asset);
         }
-        folders.deleteById(deleteId);
+        folders.deleteById(folder.getId());
     }
 
     @Transactional
@@ -324,13 +326,13 @@ public class MediaService {
 
     @Transactional(readOnly = true)
     public StoredFile publicTestFile(String publicToken, UUID mediaId) {
-        ExamTest test = tests.findByPublicToken(publicToken)
-                .filter(item -> item.getStatus() == TestStatus.PUBLISHED)
+        TestAccess testAccess = testAccesses.findByPublicToken(publicToken)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Файл не найден"));
-        OffsetDateTime expires = test.getPublicTokenExpiresAt();
-        if (expires != null && !OffsetDateTime.now().isBefore(expires)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "LINK_EXPIRED", "Срок ссылки истёк");
+        ExamTest test = testAccess.getTest();
+        if (test.getStatus() != TestStatus.PUBLISHED) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Файл не найден");
         }
+        testAccessService.ensureParticipantWindow(testAccess);
         var version = versions.findFirstByTestOrderByVersionNumberDesc(test)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Файл не найден"));
         if (!version.getContentSnapshot().toString().contains(mediaId.toString())) {

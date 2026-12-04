@@ -1,6 +1,6 @@
-import { Box } from "@mantine/core";
+import { Box, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { normalizeExamDisplayType } from "@/entities/test/settings";
 import { effectiveResultDetail, normalizeResultDetail } from "@/entities/test/resultDisplay";
 import { publicApi } from "@/features/test-taking/publicApi";
@@ -13,6 +13,8 @@ import { MessagePage } from "@/shared/ui/MessagePage";
 
 export function AttemptResultPage() {
   const { attemptToken = "" } = useParams();
+  const location = useLocation();
+  const accessClosed = Boolean((location.state as { accessClosed?: boolean } | null)?.accessClosed);
   const result = useQuery({ queryKey: ["attempt-result", attemptToken], queryFn: () => publicApi.result(attemptToken) });
 
   if (result.isLoading) {
@@ -41,6 +43,11 @@ export function AttemptResultPage() {
             : 480
       }
     >
+      {accessClosed ? (
+        <Text size="sm" mb="sm" ta="center">
+          Test access has ended. Your answers were submitted.
+        </Text>
+      ) : null}
       <ParticipantLiveResultBody
         examType={examType}
         resultDetail={resultDetail}

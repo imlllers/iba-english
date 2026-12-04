@@ -9,6 +9,7 @@ import { Select } from "@/shared/ui/Select";
 import { SettingsCard } from "@/shared/ui/SettingsCard";
 import { SettingsSectionTitle } from "@/shared/ui/SettingsSectionTitle";
 import { ScaleBindingField, type ScaleTarget } from "@/features/score-scales/ScaleBindingCard";
+import { TestAccessSettingsCard } from "./TestAccessSettingsCard";
 import { TestSettingsCards } from "./TestSettingsCards";
 
 type TestFormProps = {
@@ -80,6 +81,7 @@ export function TestForm({ test, onChange }: TestFormProps) {
         </Stack>
       </SettingsCard>
 
+      <TestAccessSettingsCard testId={test.id} status={test.status} accesses={test.accesses ?? []} />
       <TestSettingsCards settings={test.settings} onChange={(patch) => settings(patch)} />
     </Stack>
   );

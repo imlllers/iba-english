@@ -1701,13 +1701,6 @@ export function IeltsRunner(props: TestRunnerProps) {
   const ieltsCardFooter = ieltsStackedChrome && !confirming ? (pageNav ?? earlyFinishAction ?? undefined) : undefined;
 
   const stackedChromeResponsiveStyle = `
-        .runner-toefl-chrome .runner-toefl-timer-toggle:hover {
-          background: color-mix(in srgb, var(--mantine-color-white) 14%, transparent) !important;
-          color: var(--mantine-color-white) !important;
-        }
-        .runner-toefl-chrome .runner-toefl-timer-toggle:active {
-          background: color-mix(in srgb, var(--mantine-color-white) 22%, transparent) !important;
-        }
         @media (max-width: 767px) {
           .runner-workspace-split {
             grid-template-columns: 1fr !important;

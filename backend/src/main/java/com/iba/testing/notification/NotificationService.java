@@ -54,6 +54,24 @@ public class NotificationService {
         notifications.save(item);
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void reserveDedupeKey(UUID userId, String dedupeKey) {
+        if (dedupeKey == null || notifications.existsByUserIdAndDedupeKey(userId, dedupeKey)) {
+            return;
+        }
+        Notification item = new Notification();
+        item.setId(UUID.randomUUID());
+        item.setUserId(userId);
+        item.setType(NotificationType.TEST_OPENED);
+        item.setTitle("");
+        item.setBody("");
+        item.setLink(null);
+        item.setDedupeKey(dedupeKey);
+        item.setCreatedAt(OffsetDateTime.now());
+        item.setHidden(true);
+        notifications.save(item);
+    }
+
     @Transactional
     public void resolveShare(UUID userId, String dedupeKey, String status) {
         notifications.findByUserIdAndDedupeKey(userId, dedupeKey).ifPresent(item -> {

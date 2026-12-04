@@ -1682,13 +1682,6 @@ export function ToeflRunner(props: TestRunnerProps) {
           line-height: inherit;
           text-align: center;
         }
-        .runner-toefl-chrome .runner-toefl-timer-toggle:hover {
-          background: color-mix(in srgb, var(--mantine-color-white) 14%, transparent) !important;
-          color: var(--mantine-color-white) !important;
-        }
-        .runner-toefl-chrome .runner-toefl-timer-toggle:active {
-          background: color-mix(in srgb, var(--mantine-color-white) 22%, transparent) !important;
-        }
         .runner-toefl-demo-nav-title {
           display: block;
           width: 100%;

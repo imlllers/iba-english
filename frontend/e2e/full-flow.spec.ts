@@ -30,12 +30,12 @@ test("teacher publishes a test, participant passes it, teacher sees the result",
   await page.getByRole("dialog").getByRole("button", { name: /^Выбор одного ответа/ }).click();
   await expect(page.getByText("Текст задания")).toBeVisible();
 
-  await page.getByRole("button", { name: "Опубликовать" }).click();
-  const published = page.getByRole("dialog", { name: "Тест опубликован" });
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  const published = page.getByRole("dialog", { name: "Тест сохранён" });
   await expect(published).toBeVisible();
   const link = (await published.locator("code").textContent())?.trim() ?? "";
   expect(link).toContain("/t/");
-  await published.getByRole("button", { name: "Готово" }).click();
+  await published.getByRole("button", { name: "Сохранить" }).click();
 
   const participant = await browser.newContext();
   const take = await participant.newPage();

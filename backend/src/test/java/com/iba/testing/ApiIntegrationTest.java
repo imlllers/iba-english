@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.iba.testing.invite.InviteCodeRepository;
 import com.iba.testing.notification.NotificationTriggers;
+import com.iba.testing.test.ExamTestRepository;
 import com.iba.testing.media.MediaAssetRepository;
 import com.iba.testing.mail.MailService;
 import com.iba.testing.mail.SentMail;
@@ -30,6 +31,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -93,6 +95,9 @@ class ApiIntegrationTest {
     @Autowired
     private NotificationTriggers notificationTriggers;
 
+    @Autowired
+    private ExamTestRepository examTests;
+
     private MockHttpSession teacher;
     private MockHttpSession other;
     private MockHttpSession admin;
@@ -135,11 +140,9 @@ class ApiIntegrationTest {
         JsonNode choice = detail.path("sections").get(0).path("questions").get(0);
         JsonNode essay = detail.path("sections").get(0).path("questions").get(1);
 
-        JsonNode published = read(mvc.perform(post("/api/teacher/tests/" + id + "/publish").session(teacher).with(csrf()))
-                .andExpect(status().isOk()).andReturn());
-        assertEquals("PUBLISHED", published.path("status").asText());
-        assertEquals(1, published.path("publishedVersion").asInt());
-        String token = published.path("publicToken").asText();
+        mvc.perform(post("/api/teacher/tests/" + id + "/publish").session(teacher).with(csrf()))
+                .andExpect(status().isOk());
+        String token = openDefaultAccess(teacher, id);
 
         String publicBody = mvc.perform(get("/api/public/tests/" + token)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
@@ -441,17 +444,17 @@ class ApiIntegrationTest {
         mvc.perform(delete("/api/teacher/media/folders/" + outerId).session(teacher).with(csrf())).andExpect(status().isNoContent());
 
         JsonNode rootList = read(mvc.perform(get("/api/teacher/media").session(teacher)).andExpect(status().isOk()).andReturn());
-        boolean innerAtRoot = false;
+        boolean innerStillThere = false;
         boolean outerStillThere = false;
         for (JsonNode node : rootList.path("folders")) {
             if (innerId.equals(node.path("id").asText())) {
-                innerAtRoot = true;
+                innerStillThere = true;
             }
             if (outerId.equals(node.path("id").asText())) {
                 outerStillThere = true;
             }
         }
-        assertTrue(innerAtRoot);
+        assertFalse(innerStillThere);
         assertFalse(outerStillThere);
     }
 
@@ -464,11 +467,203 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void calendarAccessWindow() throws Exception {
+        String id = publishedTest(teacher);
+        String tokenA = currentPublicToken(teacher, id);
+        mvc.perform(get("/api/public/tests/" + tokenA)).andExpect(status().isOk());
+
+        OffsetDateTime now = OffsetDateTime.now();
+        JsonNode scheduled = scheduleAccess(teacher, id, now.plusHours(1), now.plusHours(3));
+        String tokenB = scheduled.path("publicToken").asText();
+        assertNotEquals(tokenA, tokenB);
+        assertEquals(id, scheduled.path("testId").asText());
+        mvc.perform(get("/api/public/tests/" + tokenA)).andExpect(status().isOk());
+
+        JsonNode early = read(mvc.perform(get("/api/public/tests/" + tokenB)).andExpect(status().isForbidden()).andReturn());
+        assertEquals("NOT_OPEN", early.path("code").asText());
+        assertEquals(
+                now.plusHours(1).toInstant(),
+                OffsetDateTime.parse(early.path("fields").path("availableFrom").asText()).toInstant());
+
+        String accessIdA = read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andReturn())
+                .path("currentAccess").path("id").asText();
+        ObjectNode update = mapper.createObjectNode()
+                .put("availableFrom", now.minusMinutes(5).toString())
+                .put("availableUntil", now.plusHours(2).toString());
+        mvc.perform(json(put("/api/teacher/calendar/" + accessIdA), teacher, update.toString())).andExpect(status().isOk());
+        mvc.perform(get("/api/public/tests/" + tokenA)).andExpect(status().isOk());
+
+        update.put("availableFrom", now.minusHours(3).toString()).put("availableUntil", now.minusMinutes(1).toString());
+        mvc.perform(json(put("/api/teacher/calendar/" + accessIdA), teacher, update.toString())).andExpect(status().isOk());
+        JsonNode ended = read(mvc.perform(json(put("/api/teacher/calendar/" + accessIdA), teacher, update.toString()))
+                .andExpect(status().isConflict()).andReturn());
+        assertEquals("ACCESS_ENDED", ended.path("code").asText());
+        JsonNode closed = read(mvc.perform(get("/api/public/tests/" + tokenA)).andExpect(status().isForbidden()).andReturn());
+        assertEquals("CLOSED", closed.path("code").asText());
+        assertEquals("NOT_OPEN", read(mvc.perform(get("/api/public/tests/" + tokenB)).andExpect(status().isForbidden()).andReturn()).path("code").asText());
+
+        mvc.perform(delete("/api/teacher/calendar/" + accessIdA).session(teacher).with(csrf())).andExpect(status().isOk());
+        JsonNode cleared = read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andReturn());
+        assertEquals("SCHEDULED", cleared.path("accessStatus").asText());
+        mvc.perform(get("/api/public/tests/" + tokenA)).andExpect(status().isNotFound());
+        assertEquals("NOT_OPEN", read(mvc.perform(get("/api/public/tests/" + tokenB)).andExpect(status().isForbidden()).andReturn()).path("code").asText());
+    }
+
+    @Test
+    void calendarForeignTeacherAndInvalidRange() throws Exception {
+        String id = publishedTest(teacher);
+        OffsetDateTime now = OffsetDateTime.now();
+        ObjectNode invalid = mapper.createObjectNode()
+                .put("testId", id)
+                .put("availableFrom", now.plusHours(2).toString())
+                .put("availableUntil", now.plusHours(1).toString());
+        mvc.perform(json(post("/api/teacher/calendar"), teacher, invalid.toString())).andExpect(status().isBadRequest());
+
+        JsonNode created = scheduleAccess(teacher, id, now.plusHours(1), now.plusHours(3));
+        String accessId = created.path("id").asText();
+        ObjectNode body = mapper.createObjectNode()
+                .put("availableFrom", now.plusHours(1).toString())
+                .put("availableUntil", now.plusHours(4).toString());
+        mvc.perform(json(put("/api/teacher/calendar/" + accessId), other, body.toString())).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/teacher/calendar/" + accessId).session(other).with(csrf())).andExpect(status().isNotFound());
+
+        String rangeFrom = now.toLocalDate().atStartOfDay().atOffset(now.getOffset()).toString();
+        String rangeTo = now.toLocalDate().plusDays(7).atStartOfDay().atOffset(now.getOffset()).toString();
+        JsonNode teacherEvents = read(mvc.perform(get("/api/teacher/calendar")
+                .param("from", rangeFrom).param("to", rangeTo).session(teacher)).andExpect(status().isOk()).andReturn());
+        assertTrue(calendarHasTest(teacherEvents, id));
+        JsonNode otherEvents = read(mvc.perform(get("/api/teacher/calendar")
+                .param("from", rangeFrom).param("to", rangeTo).session(other)).andExpect(status().isOk()).andReturn());
+        assertFalse(calendarHasTest(otherEvents, id));
+    }
+
+    @Test
+    void calendarEventsIncludeLateNightOffsetWindow() throws Exception {
+        String id = publishedTest(teacher);
+        OffsetDateTime zone = OffsetDateTime.now();
+        OffsetDateTime from = zone.toLocalDate().plusDays(2).atTime(0, 0).atOffset(zone.getOffset());
+        OffsetDateTime until = from.plusHours(3);
+        scheduleAccess(teacher, id, from, until);
+
+        String rangeFrom = from.minusHours(1).toString();
+        String rangeTo = until.plusHours(1).toString();
+        JsonNode listed = read(mvc.perform(get("/api/teacher/calendar")
+                .param("from", rangeFrom).param("to", rangeTo).session(teacher)).andExpect(status().isOk()).andReturn());
+        assertTrue(calendarHasTest(listed, id));
+
+        JsonNode outside = read(mvc.perform(get("/api/teacher/calendar")
+                .param("from", until.plusHours(2).toString())
+                .param("to", until.plusDays(1).toString())
+                .session(teacher)).andExpect(status().isOk()).andReturn());
+        assertFalse(calendarHasTest(outside, id));
+    }
+
+    @Test
+    void calendarDatesDoNotPublishDraftSettings() throws Exception {
+        String id = publishedTest(teacher);
+        String token = currentPublicToken(teacher, id);
+        JsonNode publicBefore = read(mvc.perform(get("/api/public/tests/" + token)).andExpect(status().isOk()).andReturn());
+        assertFalse(publicBefore.path("settings").path("shuffleChoices").asBoolean());
+        JsonNode afterCalendarOnly = read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andReturn());
+        assertFalse(afterCalendarOnly.path("hasUnpublishedChanges").asBoolean());
+
+        JsonNode detail = read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andReturn());
+        ObjectNode settings = detail.path("settings").deepCopy();
+        settings.put("shuffleChoices", true);
+        ObjectNode update = mapper.createObjectNode();
+        update.put("title", detail.path("title").asText());
+        update.put("description", detail.path("description").asText());
+        update.set("settings", settings);
+        mvc.perform(json(put("/api/teacher/tests/" + id), teacher, update.toString())).andExpect(status().isOk());
+        assertTrue(read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andReturn()).path("hasUnpublishedChanges").asBoolean());
+
+        JsonNode publicAfter = read(mvc.perform(get("/api/public/tests/" + token)).andExpect(status().isOk()).andReturn());
+        assertFalse(publicAfter.path("settings").path("shuffleChoices").asBoolean());
+        assertTrue(publicAfter.path("settings").has("availableFrom"));
+        assertTrue(publicAfter.path("settings").has("availableUntil"));
+    }
+
+    @Test
+    void testOpenedNotificationDedupedByScheduler() throws Exception {
+        String id = publishedTest(teacher);
+        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime from = now.minusHours(1);
+        OffsetDateTime until = now.plusHours(4);
+        UUID accessId = UUID.fromString(read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andReturn())
+                .path("currentAccess").path("id").asText());
+
+        var test = examTests.findById(UUID.fromString(id)).orElseThrow();
+        notificationTriggers.tryNotifyTestOpened(test, accessId, from, until, false);
+        notificationTriggers.tryNotifyTestOpened(test, accessId, from, until, false);
+        assertEquals(1, countNotifications(teacher, "TEST_OPENED"));
+    }
+
+    @Test
+    void testOpenedNotificationReservedWhenSavingOpenWindow() throws Exception {
+        JsonNode test = createTest(teacher);
+        String id = test.path("id").asText();
+        addQuestion(teacher, id, test.path("sections").get(0).path("id").asText(), "SINGLE_CHOICE");
+        mvc.perform(post("/api/teacher/tests/" + id + "/publish").session(teacher).with(csrf())).andExpect(status().isOk());
+        OffsetDateTime now = OffsetDateTime.now();
+        scheduleAccess(teacher, id, now.minusHours(1), now.plusHours(4));
+        assertEquals(0, countNotifications(teacher, "TEST_OPENED"));
+        notificationTriggers.checkTestDates();
+        assertEquals(0, countNotifications(teacher, "TEST_OPENED"));
+    }
+
+    @Test
+    void testOpenedNotificationAfterShortWindowCloses() throws Exception {
+        JsonNode test = createTest(teacher);
+        String id = test.path("id").asText();
+        addQuestion(teacher, id, test.path("sections").get(0).path("id").asText(), "SINGLE_CHOICE");
+        mvc.perform(post("/api/teacher/tests/" + id + "/publish").session(teacher).with(csrf())).andExpect(status().isOk());
+        OffsetDateTime now = OffsetDateTime.now();
+        scheduleAccess(teacher, id, now.minusMinutes(3), now.minusMinutes(1));
+        assertEquals(0, countNotifications(teacher, "TEST_OPENED"));
+        notificationTriggers.checkTestDates();
+        assertEquals(1, countNotifications(teacher, "TEST_OPENED"));
+        notificationTriggers.checkTestDates();
+        assertEquals(1, countNotifications(teacher, "TEST_OPENED"));
+    }
+
+    @Test
+    void attemptAutoSubmitsWhenAccessCloses() throws Exception {
+        String id = publishedTest(teacher);
+        JsonNode detail = read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andReturn());
+        String token = detail.path("currentAccess").path("publicToken").asText();
+        String accessId = detail.path("currentAccess").path("id").asText();
+        JsonNode choice = detail.path("sections").get(0).path("questions").get(0);
+
+        JsonNode attempt = read(mvc.perform(json(post("/api/public/tests/" + token + "/attempts"), null,
+                "{\"participantName\":\"Ann\",\"participantEmail\":\"ann@example.com\"}")).andExpect(status().isOk()).andReturn());
+        String attemptToken = attempt.path("attemptToken").asText();
+        String correct = choice.path("answerKey").path("correctOptionId").asText();
+        mvc.perform(json(put("/api/public/attempts/" + attemptToken + "/answers/" + choice.path("id").asText()), null,
+                "{\"optionId\":\"" + correct + "\"}")).andExpect(status().isOk());
+
+        OffsetDateTime now = OffsetDateTime.now();
+        ObjectNode closed = mapper.createObjectNode()
+                .put("availableFrom", now.minusHours(2).toString())
+                .put("availableUntil", now.minusMinutes(1).toString());
+        mvc.perform(json(put("/api/teacher/calendar/" + accessId), teacher, closed.toString())).andExpect(status().isOk());
+
+        JsonNode resumed = read(mvc.perform(get("/api/public/attempts/" + attemptToken)).andExpect(status().isConflict()).andReturn());
+        assertEquals("ACCESS_CLOSED", resumed.path("code").asText());
+
+        JsonNode result = read(mvc.perform(get("/api/public/attempts/" + attemptToken + "/result")).andExpect(status().isOk()).andReturn());
+        assertEquals("AUTO_GRADED", result.path("status").asText());
+
+        JsonNode blocked = read(mvc.perform(json(post("/api/public/tests/" + token + "/attempts"), null,
+                "{\"participantName\":\"Bob\",\"participantEmail\":\"bob@example.com\"}")).andExpect(status().isForbidden()).andReturn());
+        assertEquals("CLOSED", blocked.path("code").asText());
+    }
+
+    @Test
     void linkRotationRevokeAndDelete() throws Exception {
         String id = publishedTest(teacher);
-        String first = read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andReturn()).path("publicToken").asText();
+        String first = currentPublicToken(teacher, id);
         String second = read(mvc.perform(post("/api/teacher/tests/" + id + "/link/rotate").session(teacher).with(csrf()))
-                .andExpect(status().isOk()).andReturn()).path("publicToken").asText();
+                .andExpect(status().isOk()).andReturn()).path("currentAccess").path("publicToken").asText();
         assertNotEquals(first, second);
         mvc.perform(get("/api/public/tests/" + first)).andExpect(status().isNotFound());
         mvc.perform(get("/api/public/tests/" + second)).andExpect(status().isOk());
@@ -479,9 +674,10 @@ class ApiIntegrationTest {
         assertEquals("PUBLISHED", revoked.path("status").asText());
         assertEquals("CLOSED", revoked.path("accessStatus").asText());
         mvc.perform(get("/api/public/tests/" + second)).andExpect(status().isNotFound());
-        JsonNode reopened = read(mvc.perform(post("/api/teacher/tests/" + id + "/link/rotate").session(teacher).with(csrf()))
-                .andExpect(status().isOk()).andReturn());
-        assertEquals("OPEN", reopened.path("accessStatus").asText());
+        mvc.perform(post("/api/teacher/tests/" + id + "/link/rotate").session(teacher).with(csrf())).andExpect(status().isConflict());
+        OffsetDateTime now = OffsetDateTime.now();
+        scheduleAccess(teacher, id, now.minusMinutes(5), now.plusHours(2));
+        assertEquals("OPEN", read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andReturn()).path("accessStatus").asText());
 
         mvc.perform(delete("/api/teacher/tests/" + id).session(teacher).with(csrf())).andExpect(status().isOk());
         mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andExpect(status().isNotFound());
@@ -491,7 +687,7 @@ class ApiIntegrationTest {
     void attemptResumesUntilSubmitted() throws Exception {
         String id = publishedTest(teacher);
         JsonNode detail = read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andReturn());
-        String token = detail.path("publicToken").asText();
+        String token = detail.path("currentAccess").path("publicToken").asText();
         String section = detail.path("sections").get(0).path("id").asText();
         String attemptToken = read(mvc.perform(json(post("/api/public/tests/" + token + "/attempts"), null, "{\"participantName\":\"Ann\",\"participantEmail\":\"ann@example.com\"}"))
                 .andExpect(status().isOk()).andReturn()).path("attemptToken").asText();
@@ -646,7 +842,26 @@ class ApiIntegrationTest {
         String id = test.path("id").asText();
         addQuestion(session, id, test.path("sections").get(0).path("id").asText(), "SINGLE_CHOICE");
         mvc.perform(post("/api/teacher/tests/" + id + "/publish").session(session).with(csrf())).andExpect(status().isOk());
+        openDefaultAccess(session, id);
         return id;
+    }
+
+    private String openDefaultAccess(MockHttpSession session, String testId) throws Exception {
+        OffsetDateTime now = OffsetDateTime.now();
+        return scheduleAccess(session, testId, now.minusMinutes(5), now.plusHours(12)).path("publicToken").asText();
+    }
+
+    private JsonNode scheduleAccess(MockHttpSession session, String testId, OffsetDateTime from, OffsetDateTime until) throws Exception {
+        ObjectNode body = mapper.createObjectNode()
+                .put("testId", testId)
+                .put("availableFrom", from.toString())
+                .put("availableUntil", until.toString());
+        return read(mvc.perform(json(post("/api/teacher/calendar"), session, body.toString())).andExpect(status().isOk()).andReturn());
+    }
+
+    private String currentPublicToken(MockHttpSession session, String testId) throws Exception {
+        JsonNode listed = read(mvc.perform(get("/api/teacher/tests/" + testId).session(session)).andReturn());
+        return listed.path("currentAccess").path("publicToken").asText();
     }
 
     private MockHttpSession teacherSession() throws Exception {
@@ -945,6 +1160,15 @@ class ApiIntegrationTest {
     private void awaitNotificationAbsent(MockHttpSession session, String type, long timeoutMs) throws Exception {
         JsonNode found = notificationByType(session, type, timeoutMs);
         assertTrue(found == null || found.isNull(), "не ожидалось уведомление " + type);
+    }
+
+    private boolean calendarHasTest(JsonNode calendarResponse, String testId) {
+        for (JsonNode event : calendarResponse.path("events")) {
+            if (testId.equals(event.path("testId").asText())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private int countNotifications(MockHttpSession session, String type) throws Exception {
