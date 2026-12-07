@@ -116,9 +116,9 @@ export function QuestionPlayer({
     || stackedSpeakingTask
     || toeicTaskWithBlockHeading
     || plainPrompt
-    || sharedPassage
+    || (sharedPassage && !(examType === "CUSTOM" && question.type === "TEXT_ERRORS"))
     || multiSelectRange
-    || question.type === "MATCHING"
+    || (question.type === "MATCHING" && examType !== "CUSTOM")
     || question.type === "SENTENCE_GAPS";
   const suppressQuestionsHeading = hideQuestionsHeading || !showQuestionNumbers;
   const questionsHeading = suppressQuestionsHeading ? null : ownQuestionsHeading(question, startNumber, examType);
@@ -214,6 +214,7 @@ export function QuestionPlayer({
     : stimulusFeedItems;
   const writtenAnswerSplit = writtenQuestion
     && examType !== "TOEFL"
+    && examType !== "CUSTOM"
     && !teacherReview
     && !hideAnswer
     && !listeningContentGate
@@ -254,7 +255,7 @@ export function QuestionPlayer({
         <Box className="question-prompt-row" ta="center">
           <PromptView doc={question.promptContent} />
         </Box>
-      ) : examType === "TOEFL" ? (
+      ) : examType === "TOEFL" || examType === "CUSTOM" ? (
         <Box className="question-prompt-row">
           <PromptView doc={question.promptContent} />
         </Box>
@@ -346,8 +347,8 @@ export function QuestionPlayer({
     </Stack>
   ) : null;
   const answerNode = hideAnswer || listeningContentGate ? null : hideSideKicker ? (
-    <>
-      <Text id={`q-${question.id}`} className="sr-only">{kickerLabel}</Text>
+    <Box className="question-answer">
+      <Text id={`q-${question.id}`} className="sr-only question-kicker">{kickerLabel}</Text>
       {toeicWrittenAnswerStack ?? (writtenPromptAboveAnswer ? (
         <Stack gap="calc(var(--mantine-spacing-md) / 2)" w="100%">
           <Box className="question-prompt-row">
@@ -356,18 +357,18 @@ export function QuestionPlayer({
           {player}
         </Stack>
       ) : sharedPassage && examType !== "TOEFL" && instructionHasContent(question.promptContent) && !docIsOnlyTable(question.promptContent)
-        ? <Box style={passageFrameStyle}>{player}</Box>
+        ? <Box className="iba-passage-frame" style={passageFrameStyle}>{player}</Box>
         : player)}
-    </>
+    </Box>
   ) : hasPromptText ? (
-    <Box className="question-answer-row">
+    <Box className="question-answer question-answer-row">
       <span aria-hidden className="question-kicker question-kicker--ghost">
         {kickerLabel}
       </span>
       <Box className="question-side__body">{player}</Box>
     </Box>
   ) : (
-    <Box className="question-answer-row">
+    <Box className="question-answer question-answer-row">
       {kickerNode}
       <Box className="question-side__body">{player}</Box>
     </Box>
@@ -389,7 +390,7 @@ export function QuestionPlayer({
     />
   ) : null;
   const taskBody = isMatching ? (
-    <Stack gap="calc(var(--mantine-spacing-md) / 2)">
+    <Stack gap="calc(var(--mantine-spacing-md) / 2)" className="question-task-body">
       {matchingLeftTitle ? (
         <Text fw={700} ta="center" style={{ fontSize: "inherit", lineHeight: "inherit", width: "100%" }}>
           {matchingLeftTitle}
@@ -399,7 +400,7 @@ export function QuestionPlayer({
       {answerNode}
     </Stack>
   ) : (
-    <Stack gap="calc(var(--mantine-spacing-md) / 2)">
+    <Stack gap="calc(var(--mantine-spacing-md) / 2)" className="question-task-body">
       {contentFeed(stimulusFeedItems)}
       {answerNode}
     </Stack>
@@ -410,6 +411,7 @@ export function QuestionPlayer({
       component="article"
       aria-labelledby={`q-${question.id}`}
       data-exam={examType}
+      data-question-type={question.type}
       className={`iba-test-copy${writtenAnswerSplit ? " iba-test-copy--written-split" : ""}`}
       style={{
         fontWeight: 500,
@@ -419,6 +421,7 @@ export function QuestionPlayer({
     >
       {questionsHeading && !teacherReview && !headingBelowInstructions ? (
         <Text
+          className="question-range-heading"
           fw={700}
           style={
             examType === "IELTS"
@@ -430,13 +433,14 @@ export function QuestionPlayer({
         </Text>
       ) : null}
       {!hideInstructions && !suppressQuestionInstructions && instructionHasContent(instructions) ? (
-        <Box>
+        <Box className="question-instructions">
           <PromptView doc={instructions} />
         </Box>
       ) : null}
-      {matchingBankNode}
+      {matchingBankNode ? <Box className="question-matching-bank">{matchingBankNode}</Box> : null}
       {questionsHeading && !teacherReview && headingBelowInstructions ? (
         <Text
+          className="question-range-heading"
           fw={700}
           style={
             examType === "IELTS"

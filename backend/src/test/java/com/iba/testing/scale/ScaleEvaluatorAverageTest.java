@@ -62,6 +62,7 @@ class ScaleEvaluatorAverageTest {
         content.set("sections", contentSections);
 
         ObjectNode settings = mapper.createObjectNode();
+        settings.put("examType", "TOEFL");
         ObjectNode binding = settings.putObject("scoreScale");
         binding.set("scale", scale);
         binding.putArray("sections");

@@ -2,7 +2,7 @@ import { Box, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useParams } from "react-router-dom";
 import { normalizeExamDisplayType } from "@/entities/test/settings";
-import { effectiveResultDetail, normalizeResultDetail } from "@/entities/test/resultDisplay";
+import { normalizeResultDetail } from "@/entities/test/resultDisplay";
 import { publicApi } from "@/features/test-taking/publicApi";
 import { ToeflTakeShell } from "@/features/test-taking/layouts/toefl/ToeflTakeShell";
 import { stackedLayoutOf, usesStackedTakeChrome } from "@/features/test-taking/layouts/runnerLayout";
@@ -28,10 +28,7 @@ export function AttemptResultPage() {
   if (!data.submitted) {
     return <MessagePage title="The attempt is not finished yet">Return to the test using the same link to continue</MessagePage>;
   }
-  const resultDetail = effectiveResultDetail(
-    normalizeResultDetail(data.resultDetail),
-    Boolean(data.scale),
-  );
+  const resultDetail = normalizeResultDetail(data.resultDetail);
   const body = (
     <Box
       w="100%"
@@ -59,6 +56,7 @@ export function AttemptResultPage() {
         score={data.score}
         maxScore={data.maxScore}
         scale={data.scale}
+        explanations={data.explanations}
       />
     </Box>
   );

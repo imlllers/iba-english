@@ -36,9 +36,8 @@ describe("question type registry", () => {
 
   it("lists production types and known groups", () => {
     expect(typesOf("production")).toEqual(["SHORT_WRITTEN", "SPEAKING_RECORDING"]);
-    expect(typesOf("grammar")).toEqual(["WORD_TRANSFORM"]);
     expect(typesOf("text")).toEqual(["MATCHING", "ORDER_SENTENCES", "SENTENCE_ERRORS", "TEXT_ERRORS"]);
-    expect(GROUPS.map((group) => group.id)).toEqual(["choice", "gaps", "text", "grammar", "production"]);
+    expect(GROUPS.map((group) => group.id)).toEqual(["choice", "gaps", "text", "production"]);
   });
 
   it("keeps add-dialog catalogs without exam templates", () => {
@@ -74,6 +73,7 @@ describe("question type registry", () => {
     expect(canonicalizeQuestionType("FIND_ERRORS")).toBe("TEXT_ERRORS");
     expect(canonicalizeQuestionType("ESSAY")).toBe("SHORT_WRITTEN");
     expect(canonicalizeQuestionType("SENTENCE_TRANSFORM")).toBe("SHORT_ANSWER");
+    expect(canonicalizeQuestionType("WORD_TRANSFORM")).toBe("SHORT_ANSWER");
     expect(canonicalizeQuestionType("SENTENCE_GAPS")).toBe("SENTENCE_GAPS");
   });
 });

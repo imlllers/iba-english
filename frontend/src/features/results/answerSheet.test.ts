@@ -101,4 +101,37 @@ describe("sheetRows", () => {
     expect(rows[1].given).toBe("B – east");
     expect(rows[1].expected).toBe("A – west");
   });
+
+  it("uses one question number for CUSTOM matching rows", () => {
+    const leftA = "left-a";
+    const leftB = "left-b";
+    const rightA = "right-a";
+    const question = {
+      id: "q-match",
+      type: "MATCHING",
+      promptContent: { type: "doc", content: [] },
+      options: {
+        left: [
+          { id: leftA, text: "Section A" },
+          { id: leftB, text: "Section B" },
+        ],
+        right: [{ id: rightA, text: "Heading" }],
+      },
+      answerKey: { pairs: { [leftA]: rightA, [leftB]: rightA } },
+      scoringConfig: {},
+      orderIndex: 0,
+      required: true,
+      settings: {},
+    } as Question;
+
+    const rows = sheetRows(
+      question,
+      { pairs: { [leftA]: rightA, [leftB]: rightA } },
+      { [leftA]: "correct", [leftB]: "correct" },
+      5,
+      1,
+    );
+
+    expect(rows.map((row) => row.label)).toEqual(["5", ""]);
+  });
 });

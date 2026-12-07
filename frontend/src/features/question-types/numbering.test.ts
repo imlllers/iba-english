@@ -195,3 +195,75 @@ describe("MULTI_SELECT IELTS slots", () => {
     expect(ownQuestionsHeading({ id: "s1", type: "SINGLE_CHOICE" }, 1)).toBeNull();
   });
 });
+
+describe("CUSTOM single-number questions", () => {
+  const matching = {
+    id: "match1",
+    type: "MATCHING" as const,
+    options: {
+      left: [
+        { id: "a", text: "1" },
+        { id: "b", text: "2" },
+        { id: "c", text: "3" },
+      ],
+      right: [],
+    },
+  };
+  const judgement = {
+    id: "j1",
+    type: "TRUE_FALSE_NOT_GIVEN" as const,
+    options: {
+      statements: [
+        { id: "s1", text: "A" },
+        { id: "s2", text: "B" },
+      ],
+    },
+  };
+  const errors = {
+    id: "e1",
+    type: "TEXT_ERRORS" as const,
+    answerKey: { errors: { a: {}, b: {}, c: {} } },
+  };
+  const sentenceErrors = {
+    id: "e2",
+    type: "SENTENCE_ERRORS" as const,
+    answerKey: { errors: { a: {}, b: {} } },
+  };
+  const gaps = {
+    id: "g1",
+    type: "GAPPED_TEXT" as const,
+    promptContent: {
+      type: "doc" as const,
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "blank", attrs: { id: "a" } },
+            { type: "blank", attrs: { id: "b" } },
+          ],
+        },
+      ],
+    },
+  };
+
+  it("collapses matching, judgement and error hunt to one slot only for CUSTOM", () => {
+    expect(questionSlotCount(matching, "CUSTOM")).toBe(1);
+    expect(questionSlotCount(matching, "IELTS")).toBe(3);
+    expect(questionSlotCount(judgement, "CUSTOM")).toBe(1);
+    expect(questionSlotCount(judgement, "IELTS")).toBe(2);
+    expect(questionSlotCount(errors, "CUSTOM")).toBe(1);
+    expect(questionSlotCount(errors, "IELTS")).toBe(3);
+    expect(questionSlotCount(sentenceErrors, "CUSTOM")).toBe(1);
+    expect(questionSlotCount(sentenceErrors, "TOEFL")).toBe(2);
+  });
+
+  it("keeps a slot per blank in CUSTOM gapped text and sentence gaps", () => {
+    expect(questionSlotCount(gaps, "CUSTOM")).toBe(2);
+    expect(questionSlotCount({ ...gaps, id: "sg1", type: "SENTENCE_GAPS" }, "CUSTOM")).toBe(2);
+  });
+
+  it("does not show Questions range headings for CUSTOM error hunt", () => {
+    expect(ownQuestionsHeading(errors, 3, "CUSTOM")).toBeNull();
+    expect(ownQuestionsHeading(errors, 3, "IELTS")).toBe("Questions 3-5");
+  });
+});

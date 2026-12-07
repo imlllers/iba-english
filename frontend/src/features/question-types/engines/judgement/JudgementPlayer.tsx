@@ -26,7 +26,6 @@ export function JudgementPlayer({ question, answer, onAnswer, readOnly }: Player
         {options.map((value) => (
           <Box key={value} component="li">
             <Radio
-              size="md"
               name={`answer-${question.id}-${statement.id}`}
               checked={selected === value}
               disabled={readOnly}
@@ -34,7 +33,7 @@ export function JudgementPlayer({ question, answer, onAnswer, readOnly }: Player
               styles={{
                 body: { alignItems: "center" },
                 label: {
-                  fontSize: "var(--mantine-font-size-md)",
+                  fontSize: "var(--type-body, 1rem)",
                   fontWeight: 500,
                   lineHeight: "var(--mantine-line-height-md)",
                 },

@@ -21,7 +21,6 @@ export type TestSettings = {
   allowBackToQuestions: boolean;
   allowBackToPart: boolean;
   allowBackToSection: boolean;
-  shuffleChoices: boolean;
   focusLossMaxWarnings: number | null;
   audioAutoStart: boolean;
   videoAutoStart: boolean;

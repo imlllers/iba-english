@@ -23,13 +23,9 @@ describe("resultDisplay", () => {
   });
 
   it("builds three select options", () => {
-    const withScale = buildResultOptions(true);
-    expect(withScale.map((item) => item.value)).toEqual(["score_only", "sections_only", "score_and_scale"]);
-    const withoutScale = buildResultOptions(false);
-    expect(withoutScale.filter((item) => item.disabled).map((item) => item.value)).toEqual([
-      "sections_only",
-      "score_and_scale",
-    ]);
+    const options = buildResultOptions();
+    expect(options.map((item) => item.value)).toEqual(["score_only", "sections_only", "score_and_scale"]);
+    expect(options.every((item) => !("disabled" in item && item.disabled))).toBe(true);
   });
 
   it("maps legacy detail values", () => {

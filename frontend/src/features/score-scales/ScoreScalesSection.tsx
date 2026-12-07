@@ -21,7 +21,7 @@ import { SettingsCard } from "@/shared/ui/SettingsCard";
 import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { SettingsSectionTitle } from "@/shared/ui/SettingsSectionTitle";
 import {
-  SCALE_SECTION_TYPES, TOTAL_RULES, convertOf, formatNumber, isManual, scaleExamType, scaleSectionType, sectionTypeLabel, newScale, normalizeScale, scoreScalesApi, validateScale, withTotalRule,
+  BUILTIN_SCALE_IDS, SCALE_SECTION_TYPES, TOTAL_RULES, convertOf, formatNumber, isCustomScale, isManual, scaleExamType, scaleSectionType, sectionTypeLabel, newScale, normalizeScale, scoreScalesApi, validateScale, withTotalRule,
   type Aggregate, type ConvertRow, type ScaleSection, type ScoreScale,
 } from "./scoreScale";
 import type { ScaleLevel } from "@/entities/scale/types";
@@ -30,8 +30,6 @@ import { templatesApi } from "@/features/templates/templatesApi";
 import { EXAM_TYPE_OPTIONS, isExamTypeDisabled } from "@/entities/test/settings";
 
 const KEY = ["score-scales"];
-
-const BUILTIN_IDS = new Set(["ielts", "toefl", "toeic", "toeic_sw"]);
 
 const CEFR = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
@@ -62,6 +60,8 @@ export function ScoreScalesSection() {
   const original = selected ? saved.find((item) => item.id === selected.id) : undefined;
   const dirty = draft ? !same(draft, original) : false;
   const problem = draft ? validateScale(draft) : null;
+  const titleError = dirty && draft && !draft.title.trim() ? "Укажите название" : undefined;
+  const bannerProblem = problem && problem !== titleError ? problem : null;
 
   useEffect(() => {
     if (scales.isSuccess && selected && selected.id !== selectedId) setSelectedId(selected.id);
@@ -103,8 +103,8 @@ export function ScoreScalesSection() {
     setRemoving(scale);
   };
 
-  const create = (examType?: ExamDisplayType) => {
-    const scale = newScale(examType);
+  const create = () => {
+    const scale = newScale();
     setDrafts((current) => ({ ...current, [scale.id]: scale }));
     const next = new URLSearchParams(params);
     next.delete("create");
@@ -118,7 +118,10 @@ export function ScoreScalesSection() {
   useEffect(() => {
     if (!scales.isSuccess || !createType || handledCreate.current) return;
     handledCreate.current = true;
-    create(EXAM_TYPE_OPTIONS.find((option) => option.value === createType)?.value ?? "CUSTOM");
+    create();
+    const next = new URLSearchParams(params);
+    next.delete("create");
+    setParams(next, { replace: true });
   }, [scales.isSuccess, createType]);
 
   const templates = useQuery({ queryKey: ["templates"], queryFn: templatesApi.list });
@@ -131,7 +134,7 @@ export function ScoreScalesSection() {
         actions={
           draft ? (
             <Group gap="md" wrap="nowrap">
-              {!BUILTIN_IDS.has(draft.id) && (
+              {!BUILTIN_SCALE_IDS.has(draft.id) && (
                 <Button variant="subtle" color="red" leftSection={<Icon name="trash" />} onClick={() => remove(draft)}>
                   Удалить
                 </Button>
@@ -178,10 +181,10 @@ export function ScoreScalesSection() {
                         label={shown.title || "Без названия"}
                         styles={{ label: { fontWeight: 600 } }}
                         rightSection={
-                          BUILTIN_IDS.has(item.id) || changed || off ? (
+                          BUILTIN_SCALE_IDS.has(item.id) || changed || off ? (
                             <Group gap="xs" wrap="nowrap">
                               {off && <Badge variant="light" color="gray" size="xs">недоступен</Badge>}
-                              {!off && BUILTIN_IDS.has(item.id) && <Badge variant="light" color="gray" size="xs">встроенный</Badge>}
+                              {!off && BUILTIN_SCALE_IDS.has(item.id) && <Badge variant="light" color="gray" size="xs">встроенный</Badge>}
                               {changed && <Box w={8} h={8} bg="orange" style={{ borderRadius: "50%" }} title="Есть несохранённые изменения" />}
                             </Group>
                           ) : null
@@ -198,11 +201,12 @@ export function ScoreScalesSection() {
           <Grid.Col span={{ base: 10, md: 8 }}>
             {draft ? (
               <Stack gap="sm">
-                {problem && dirty && <Alert color="orange" variant="light">{problem}</Alert>}
+                {bannerProblem && dirty && <Alert color="orange" variant="light">{bannerProblem}</Alert>}
                 <ScaleEditor
                   key={draft.id}
                   draft={draft}
                   usedIn={usedIn}
+                  titleError={titleError}
                   onChange={(next) => setDrafts((current) => ({ ...current, [next.id]: next }))}
                 />
               </Stack>
@@ -237,9 +241,10 @@ export function ScoreScalesSection() {
   );
 }
 
-function ScaleEditor({ draft, usedIn, onChange }: {
+function ScaleEditor({ draft, usedIn, titleError, onChange }: {
   draft: ScoreScale;
   usedIn: ExamTemplate[];
+  titleError?: string;
   onChange: (next: ScoreScale) => void;
 }) {
   const patch = (next: Partial<ScoreScale>) => onChange({ ...draft, ...next });
@@ -251,6 +256,7 @@ function ScaleEditor({ draft, usedIn, onChange }: {
     else if (editing !== null) patch({ sections: draft.sections.map((item, at) => (at === editing ? next : item)) });
     setEditing(null);
   };
+  const custom = isCustomScale(draft);
 
   return (
     <>
@@ -277,97 +283,127 @@ function ScaleEditor({ draft, usedIn, onChange }: {
               )}
             </SettingsHint>
           </Stack>
-          <Group gap="md" wrap="nowrap" align="flex-start" grow>
-            <TextInput
-              label="Название"
-              withAsterisk
-              value={draft.title}
-              maxLength={120}
-              onChange={(event) => patch({ title: event.currentTarget.value })}
-            />
-            <Select
-              label="Тип теста"
-              withAsterisk
-              value={scaleExamType(draft)}
-              options={EXAM_TYPE_OPTIONS}
-              disabled={BUILTIN_IDS.has(draft.id)}
-              onChange={(value) => patch({ examType: (value as ExamDisplayType) || "CUSTOM" })}
-            />
-          </Group>
-          <Select
-            label="Как считать итоговый балл"
-            value={draft.aggregate}
-            options={TOTAL_RULES.map((rule) => ({ value: rule.value, label: rule.label }))}
-            onChange={(value) => onChange(withTotalRule(draft, (value as Aggregate) || "sum"))}
-          />
+          {custom ? (
+            <Group gap="md" wrap="nowrap" align="flex-start" grow>
+              <TextInput
+                label="Название"
+                withAsterisk
+                value={draft.title}
+                maxLength={120}
+                error={titleError}
+                onChange={(event) => patch({ title: event.currentTarget.value })}
+              />
+              <Select
+                label="Тип теста"
+                withAsterisk
+                value="CUSTOM"
+                options={EXAM_TYPE_OPTIONS}
+                disabled
+                onChange={() => undefined}
+              />
+            </Group>
+          ) : (
+            <>
+              <Group gap="md" wrap="nowrap" align="flex-start" grow>
+                <TextInput
+                  label="Название"
+                  withAsterisk
+                  value={draft.title}
+                  maxLength={120}
+                  error={titleError}
+                  onChange={(event) => patch({ title: event.currentTarget.value })}
+                />
+                <Select
+                  label="Тип теста"
+                  withAsterisk
+                  value={scaleExamType(draft)}
+                  options={EXAM_TYPE_OPTIONS}
+                  disabled={BUILTIN_SCALE_IDS.has(draft.id)}
+                  onChange={(value) => patch({ examType: (value as ExamDisplayType) || "CUSTOM" })}
+                />
+              </Group>
+              <Select
+                label="Как считать итоговый балл"
+                value={draft.aggregate}
+                options={TOTAL_RULES.map((rule) => ({ value: rule.value, label: rule.label }))}
+                onChange={(value) => onChange(withTotalRule(draft, (value as Aggregate) || "sum"))}
+              />
+            </>
+          )}
         </Stack>
       </SettingsCard>
 
-      <SettingsCard>
-        <Stack gap="xs">
-          <SettingsSectionTitle>Секции</SettingsSectionTitle>
-          <Table verticalSpacing="xs" highlightOnHover>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Секция</Table.Th>
-                <Table.Th>Балл</Table.Th>
-                <Table.Th>Перевод</Table.Th>
-                <Table.Th w={COL.action} ta="center">Действие</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {draft.sections.map((section, index) => (
-                <Table.Tr key={index}>
-                  <Table.Td>
-                    <UnstyledButton onClick={() => setEditing(index)}>
-                      <Text fw={600} c="iba">{section.name || "Без названия"}</Text>
-                    </UnstyledButton>
-                  </Table.Td>
-                  <Table.Td fz="md">{isManual(section) ? "Ставит проверяющий" : "По таблице"}</Table.Td>
-                  <Table.Td fz="md">{sectionSummary(section)}</Table.Td>
-                  <Table.Td>
-                    <Group gap="md" wrap="nowrap" justify="center">
-                      <IconButton size="lg" variant="subtle" color="gray" label="Изменить секцию" onClick={(event) => { event.stopPropagation(); setEditing(index); }}>
-                        <IconPencil size={20} stroke={1.5} />
-                      </IconButton>
-                      <IconButton
-                        size="lg"
-                        variant="subtle"
-                        color="red"
-                        label="Удалить секцию"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setRemovingSection(index);
-                        }}
-                      >
-                        <Icon name="trash" size={20} />
-                      </IconButton>
-                    </Group>
-                  </Table.Td>
+      {!custom ? (
+        <SettingsCard>
+          <Stack gap="xs">
+            <SettingsSectionTitle>Секции</SettingsSectionTitle>
+            <Table verticalSpacing="xs" highlightOnHover>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>Секция</Table.Th>
+                  <Table.Th>Балл</Table.Th>
+                  <Table.Th>Перевод</Table.Th>
+                  <Table.Th w={COL.action} ta="center">Действие</Table.Th>
                 </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-          <Button
-            variant="subtle"
-            size="compact-sm"
-            leftSection={<Icon name="plus" />}
-            style={{ alignSelf: "flex-start" }}
-            onClick={() => setEditing("new")}
-          >
-            Добавить секцию
-          </Button>
-        </Stack>
-      </SettingsCard>
+              </Table.Thead>
+              <Table.Tbody>
+                {draft.sections.map((section, index) => (
+                  <Table.Tr key={index}>
+                    <Table.Td>
+                      <UnstyledButton onClick={() => setEditing(index)}>
+                        <Text fw={600} c="iba">{section.name || "Без названия"}</Text>
+                      </UnstyledButton>
+                    </Table.Td>
+                    <Table.Td fz="md">{isManual(section) ? "Ставит проверяющий" : "По таблице"}</Table.Td>
+                    <Table.Td fz="md">{sectionSummary(section)}</Table.Td>
+                    <Table.Td>
+                      <Group gap="md" wrap="nowrap" justify="center">
+                        <IconButton size="lg" variant="subtle" color="gray" label="Изменить секцию" onClick={(event) => { event.stopPropagation(); setEditing(index); }}>
+                          <IconPencil size={20} stroke={1.5} />
+                        </IconButton>
+                        <IconButton
+                          size="lg"
+                          variant="subtle"
+                          color="red"
+                          label="Удалить секцию"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setRemovingSection(index);
+                          }}
+                        >
+                          <Icon name="trash" size={20} />
+                        </IconButton>
+                      </Group>
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+            <Button
+              variant="subtle"
+              size="compact-sm"
+              leftSection={<Icon name="plus" />}
+              style={{ alignSelf: "flex-start" }}
+              onClick={() => setEditing("new")}
+            >
+              Добавить секцию
+            </Button>
+          </Stack>
+        </SettingsCard>
+      ) : null}
 
       <SettingsCard>
         <Stack gap="xs">
           <SettingsSectionTitle>Уровни CEFR</SettingsSectionTitle>
+          {custom ? (
+            <SettingsHint>Процент от итогового балла теста, например 90-100 или 75</SettingsHint>
+          ) : null}
           <SimpleGrid cols={{ base: 3, sm: 6 }} spacing="md">
             {CEFR.map((label) => (
               <LevelField
                 key={label}
                 label={label}
+                percent={custom}
                 level={draft.levels.find((item) => item.label === label)}
                 onChange={(level) => {
                   const rest = draft.levels.filter((item) => item.label !== label);
@@ -380,41 +416,50 @@ function ScaleEditor({ draft, usedIn, onChange }: {
         </Stack>
       </SettingsCard>
 
-      <ConfirmDialog
-        open={removingSection !== null}
-        title="Удалить секцию?"
-        confirmLabel="Удалить"
-        danger
-        onClose={() => setRemovingSection(null)}
-        onConfirm={() => {
-          patch({ sections: draft.sections.filter((_, at) => at !== removingSection) });
-          setRemovingSection(null);
-        }}
-      >
-        Секция «{removingSection !== null ? draft.sections[removingSection]?.name || "Без названия" : ""}» и её таблица будут удалены.
-        Изменение применится после «Сохранить».
-      </ConfirmDialog>
+      {!custom ? (
+        <>
+          <ConfirmDialog
+            open={removingSection !== null}
+            title="Удалить секцию?"
+            confirmLabel="Удалить"
+            danger
+            onClose={() => setRemovingSection(null)}
+            onConfirm={() => {
+              patch({ sections: draft.sections.filter((_, at) => at !== removingSection) });
+              setRemovingSection(null);
+            }}
+          >
+            Секция «{removingSection !== null ? draft.sections[removingSection]?.name || "Без названия" : ""}» и её таблица будут удалены.
+            Изменение применится после «Сохранить».
+          </ConfirmDialog>
 
-      {editing !== null && (
-        <SectionDialog
-          section={editing === "new" ? newScaleSection(draft.sections) : draft.sections[editing]}
-          creating={editing === "new"}
-          onClose={() => setEditing(null)}
-          onSave={saveSection}
-        />
-      )}
+          {editing !== null && (
+            <SectionDialog
+              section={editing === "new" ? newScaleSection(draft.sections) : draft.sections[editing]}
+              creating={editing === "new"}
+              onClose={() => setEditing(null)}
+              onSave={saveSection}
+            />
+          )}
+        </>
+      ) : null}
     </>
   );
 }
 
-function LevelField({ label, level, onChange }: {
+function LevelField({ label, level, percent, onChange }: {
   label: string;
   level: ScaleLevel | undefined;
+  percent?: boolean;
   onChange: (level: ScaleLevel | null) => void;
 }) {
   const shown = level ? (level.max == null ? formatNumber(level.min) : `${formatNumber(level.min)}-${formatNumber(level.max)}`) : "";
   const [text, setText] = useState(shown);
-  const invalid = text.trim() !== "" && parseLevel(text) === null;
+  const parsed = text.trim() !== "" ? parseLevel(text) : null;
+  const outOfPercent = percent && parsed !== null && (
+    parsed.min < 0 || parsed.min > 100 || (parsed.max != null && (parsed.max < 0 || parsed.max > 100))
+  );
+  const invalid = text.trim() !== "" && (parsed === null || outOfPercent);
 
   return (
     <TextInput
@@ -448,10 +493,10 @@ function parseLevel(text: string): { min: number; max?: number } | null {
 
 function newScaleSection(existing: ScaleSection[]): ScaleSection {
   const used = new Set(existing.map(scaleSectionType));
-  const free = SCALE_SECTION_TYPES.find((item) => item.value !== "CUSTOM" && !used.has(item.value));
+  const free = SCALE_SECTION_TYPES.find((item) => !used.has(item.value)) ?? SCALE_SECTION_TYPES[0];
   return {
-    name: free ? free.label : "",
-    sectionType: free ? free.value : "CUSTOM",
+    name: free.label,
+    sectionType: free.value,
     min: 0,
     max: 0,
     step: 0.5,
@@ -478,8 +523,7 @@ function SectionDialog({ section, creating, onClose, onSave }: {
   onClose: () => void;
   onSave: (section: ScaleSection) => void;
 }) {
-  const [type, setType] = useState<SectionType>(scaleSectionType(section));
-  const [name, setName] = useState(scaleSectionType(section) === "CUSTOM" ? section.name : "");
+  const [type, setType] = useState<SectionType>(scaleSectionType(section) === "CUSTOM" ? "LISTENING" : scaleSectionType(section));
   const [manual, setManual] = useState(isManual(section));
   const [range, setRange] = useState({ min: section.min, max: section.max, step: section.step || 0.5 });
   const [rows, setRows] = useState<RangeRow[]>(() =>
@@ -497,10 +541,8 @@ function SectionDialog({ section, creating, onClose, onSave }: {
   const filled = rows.filter((row) => row.range.trim() !== "" || row.score !== "");
   const rowInvalid = (row: RangeRow) =>
     (row.range.trim() !== "" || row.score !== "") && (parseRange(row.range) === null || row.score === "");
-  const finalName = type === "CUSTOM" ? name.trim() : sectionTypeLabel(type);
-  const problem = !finalName
-    ? "Укажите название секции"
-    : manual
+  const finalName = sectionTypeLabel(type);
+  const problem = manual
       ? range.min > range.max ? "«Балл от» больше «до»" : null
       : filled.length === 0
         ? "Заполните хотя бы одну строку"
@@ -525,18 +567,8 @@ function SectionDialog({ section, creating, onClose, onSave }: {
           label="Тип секции"
           value={type}
           options={SCALE_SECTION_TYPES}
-          onChange={(value) => setType((value as SectionType) || "CUSTOM")}
+          onChange={(value) => setType((value as SectionType) || "LISTENING")}
         />
-        {type === "CUSTOM" ? (
-          <TextInput
-            label="Название"
-            withAsterisk
-            placeholder="Grammar"
-            value={name}
-            error={submitted && !name.trim() ? "Укажите название секции" : undefined}
-            onChange={(event) => setName(event.currentTarget.value)}
-          />
-        ) : null}
         <Select
           label="Балл"
           value={manual ? "manual" : "table"}

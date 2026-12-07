@@ -18,9 +18,9 @@ class ScoreScaleServiceBuiltinTest {
   void builtinIelts() {
     JsonNode scale = service.starterCopy("ielts");
     assertNotNull(scale);
-    assertEquals(4, scale.path("sections").size());
-    assertEquals("SPEAKING", scale.path("sections").get(3).path("sectionType").asText());
-    assertEquals("manual", scale.path("sections").get(3).path("convert").path("method").asText());
+    assertEquals(3, scale.path("sections").size());
+    assertEquals("WRITING", scale.path("sections").get(2).path("sectionType").asText());
+    assertEquals("manual", scale.path("sections").get(2).path("convert").path("method").asText());
   }
 
   @Test

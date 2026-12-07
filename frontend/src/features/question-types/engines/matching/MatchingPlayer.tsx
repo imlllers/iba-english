@@ -59,6 +59,7 @@ export function MatchingPlayer({
   readOnly,
   startNumber = 1,
   numberFormat = "1",
+  examType,
   hideLeftTitle = false,
   showBank = true,
   showStatements = true,
@@ -74,7 +75,7 @@ export function MatchingPlayer({
   const showOptionMarkers = labelStyle !== "none";
   const formatMarker = (index: number) => optionLabel(index, labelStyle);
   const bank = (
-    <Box style={passageFrameStyle}>
+    <Box className="question-matching-bank-panel iba-passage-frame" style={passageFrameStyle}>
       <Stack gap="xs" align={showOptionMarkers ? undefined : "stretch"} style={showOptionMarkers ? undefined : { width: "100%" }}>
         {rightTitle ? (
           <Text fw={700} ta="center" style={sectionTitleStyle}>
@@ -124,7 +125,7 @@ export function MatchingPlayer({
             })),
           ];
           const selectLayout = matchingAnswerSelectProps(selectOptions);
-          const questionLabel = formatQuestionNumber(number, numberFormat);
+          const questionLabel = examType === "CUSTOM" ? "" : formatQuestionNumber(number, numberFormat);
           return (
             <Box key={item.id} component="li" style={rowStyle}>
               {questionLabel ? (
@@ -142,7 +143,7 @@ export function MatchingPlayer({
               <Box style={{ flex: "none" }}>
                 <Select
                   size="sm"
-                  ariaLabel={`Answer for ${number}`}
+                  ariaLabel={questionLabel ? `Answer for ${number}` : `Answer for ${item.text || number}`}
                   {...selectLayout}
                   value={pairs[item.id] ?? ""}
                   disabled={readOnly}

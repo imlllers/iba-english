@@ -841,7 +841,7 @@ function TestBuilderPageInner() {
                       sectionInstructions={toInstructionDoc(section.instructions)}
                       sectionItems={scopeItems(section)}
                       speakingAutoFlow={section.speakingAutoFlow}
-                      defaultOneQuestionPerPage={test.settings.oneQuestionPerPage ?? true}
+                      defaultOneQuestionPerPage={test.settings.oneQuestionPerPage}
                       focused
                       onActivate={() => activatePart(section, part)}
                       onSave={async (input) => setTest(await testsApi.updatePart(test.id, section.id, part.id, input))}

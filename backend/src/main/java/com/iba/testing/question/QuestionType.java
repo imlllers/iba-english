@@ -19,7 +19,6 @@ public enum QuestionType {
     ORDER_SENTENCES(Engine.ORDERING, "Порядок"),
     SENTENCE_ERRORS(Engine.ERROR_HUNT, "Исправить ошибку"),
     TEXT_ERRORS(Engine.ERROR_HUNT, "Исправление ошибок в общем тексте"),
-    WORD_TRANSFORM(Engine.TRANSFORM, "Образуйте слово"),
     SHORT_WRITTEN(Engine.WRITTEN, "Развернутый текстовый ответ"),
     SPEAKING_RECORDING(Engine.SPEAKING, "Устный ответ");
 
@@ -52,7 +51,8 @@ public enum QuestionType {
             Map.entry("MATCH_DESCRIPTIONS", MATCHING),
             Map.entry("MATCH_AUDIO", MATCHING),
             Map.entry("ORDER_PARAGRAPHS", ORDER_SENTENCES),
-            Map.entry("BUILD_SENTENCE", ORDER_SENTENCES)
+            Map.entry("BUILD_SENTENCE", ORDER_SENTENCES),
+            Map.entry("WORD_TRANSFORM", SHORT_ANSWER)
     );
 
     private final Engine engine;

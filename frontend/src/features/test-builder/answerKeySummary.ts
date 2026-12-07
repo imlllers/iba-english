@@ -77,8 +77,6 @@ export function summarizeAnswerKey(question: Question): AnswerKeyLine[] {
       }
       return [{ value: ruleText(answer) }];
     }
-    case "TRANSFORM":
-      return [{ value: ruleText(key as TextRule) }];
     case "MATCHING": {
       const options = question.options as MatchingOptions;
       const pairs = (key.pairs as Record<string, string>) ?? {};

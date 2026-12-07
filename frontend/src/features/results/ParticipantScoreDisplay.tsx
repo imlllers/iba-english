@@ -123,6 +123,8 @@ function SectionCard({ section }: { section: ScaleResultSection }) {
   let scoreNode: ReactNode;
   if (section.score !== null) {
     scoreNode = scoreOfLabel(section.score, section.max);
+  } else if (section.raw !== null && section.rawMax) {
+    scoreNode = scoreOfLabel(section.raw, section.rawMax);
   } else if (section.pending) {
     scoreNode = <span className={classes.sectionScoreMuted}>Score coming soon</span>;
   } else {
@@ -162,6 +164,7 @@ export function ParticipantScoreDisplay({
       : rawScore != null && rawMaxScore
         ? scoreOfLabel(rawScore, rawMaxScore)
         : null;
+  const levelOnly = hideOverall && scale.level?.trim();
 
   return (
     <Box className={classes.root}>
@@ -174,6 +177,9 @@ export function ParticipantScoreDisplay({
             level={scale.level}
             scaleTitle={scale.title}
           />
+        ) : null}
+        {levelOnly ? (
+          <div className={classes.level}>{formatLevelCaption(scale.level, scale.title)}</div>
         ) : null}
 
         {sections.length > 0 ? (

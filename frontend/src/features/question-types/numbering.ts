@@ -94,6 +94,9 @@ export function questionSlotCount(question: WithSlots, examType?: ExamDisplayTyp
   if (isGapEngine(engine)) {
     return Math.max(1, blankIds(question.promptContent).length);
   }
+  if (examType === "CUSTOM" && (engine === "ERROR_HUNT" || engine === "JUDGEMENT" || engine === "MATCHING")) {
+    return 1;
+  }
   if (engine === "ERROR_HUNT") {
     return Math.max(1, errorSlotIds(question).length);
   }
@@ -129,7 +132,10 @@ export function ownQuestionsHeading(
   if (count < 1) {
     return null;
   }
-  if (question.type === "GAPPED_TEXT" || question.type === "TEXT_ERRORS" || question.type === "SENTENCE_GAPS") {
+  if (question.type === "GAPPED_TEXT" || question.type === "SENTENCE_GAPS") {
+    return formatQuestionsHeading(startNumber, startNumber + count - 1);
+  }
+  if (question.type === "TEXT_ERRORS" && examType !== "CUSTOM") {
     return formatQuestionsHeading(startNumber, startNumber + count - 1);
   }
   if (question.type === "MULTIPLE_SELECT" && count > 1) {
@@ -274,8 +280,16 @@ export function formatQuestionRange(
   }
 }
 
-export function isSlotAnswered(question: WithSlots, answer: AnswerData | undefined, slotIndex: number): boolean {
+export function isSlotAnswered(
+  question: WithSlots,
+  answer: AnswerData | undefined,
+  slotIndex: number,
+  examType?: ExamDisplayType | null,
+): boolean {
   const engine = engineOf(question.type);
+  if (examType === "CUSTOM" && (engine === "ERROR_HUNT" || engine === "JUDGEMENT" || engine === "MATCHING")) {
+    return Boolean(answer) && ENGINES[engine].answered(answer ?? {});
+  }
   if (isGapEngine(engine)) {
     const id = blankIds(question.promptContent)[slotIndex];
     if (!id) {

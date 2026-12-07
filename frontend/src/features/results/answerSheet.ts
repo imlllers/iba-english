@@ -26,6 +26,13 @@ export type SheetRow = {
 
 const EMPTY = "–";
 
+function itemNumberLabel(start: number, count: number, index: number): string {
+  if (count > 1) {
+    return String(start + index);
+  }
+  return index === 0 ? String(start) : "";
+}
+
 function itemsOf(value: unknown): Item[] {
   return Array.isArray(value) ? (value as Item[]) : [];
 }
@@ -115,7 +122,7 @@ export function sheetRows(
       const expected = (key.answers as Record<string, string> | undefined) ?? {};
       return statements.map((statement, index) => ({
         key: statement.id,
-        label: String(start + index),
+        label: itemNumberLabel(start, count, index),
         given: given[statement.id] ? judgementText(given[statement.id]) : EMPTY,
         expected: expected[statement.id] ? judgementText(expected[statement.id]) : EMPTY,
         mark: markOf(statement.id),
@@ -153,7 +160,7 @@ export function sheetRows(
       const expected = (key.pairs as Record<string, string> | undefined) ?? {};
       return (matching?.left ?? []).map((item, index) => ({
         key: item.id,
-        label: String(start + index),
+        label: itemNumberLabel(start, count, index),
         given: matchingChoiceLabel(right, given[item.id] ?? "", matching?.optionLabelStyle) || EMPTY,
         expected: matchingChoiceLabel(right, expected[item.id] ?? "", matching?.optionLabelStyle) || EMPTY,
         mark: markOf(item.id),
@@ -178,7 +185,7 @@ export function sheetRows(
         const original = segments.find((segment) => segment.id === errorId)?.text?.trim();
         return {
           key: errorId,
-          label: String(start + index),
+          label: itemNumberLabel(start, count, index),
           given: text(given[errorId]) || EMPTY,
           expected: `${original ? `${original} → ` : ""}${accepted(errors[errorId]) || EMPTY}`,
           mark: markOf(errorId),
@@ -186,7 +193,6 @@ export function sheetRows(
       });
     }
     case "TEXT_ANSWER":
-    case "TRANSFORM":
       return single(text(answer.text), accepted(key) || text(key.text));
     default:
       return [];

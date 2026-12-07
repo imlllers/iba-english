@@ -65,33 +65,17 @@ public class TestViews {
             node.put("examPreset", examPreset);
         }
         node.set("settings", publicSettings(settings));
-        boolean shuffleChoices = settings.path("shuffleChoices").asBoolean(false);
         ArrayNode sectionsNode = node.putArray("sections");
         for (JsonNode section : snapshot.path("sections")) {
             ObjectNode copy = ((ObjectNode) section).deepCopy();
             ArrayNode questionsNode = mapper.createArrayNode();
             for (JsonNode question : copy.path("questions")) {
-                ObjectNode publicQuestion = engines.publicQuestion(question);
-                if (shuffleChoices) {
-                    shuffleChoiceOptions(publicQuestion);
-                }
-                questionsNode.add(publicQuestion);
+                questionsNode.add(engines.publicQuestion(question));
             }
             copy.set("questions", questionsNode);
             sectionsNode.add(copy);
         }
         return node;
-    }
-
-    private void shuffleChoiceOptions(ObjectNode question) {
-        String type = question.path("type").asText("");
-        if (!type.equals("SINGLE_CHOICE") && !type.equals("MULTIPLE_SELECT")) {
-            return;
-        }
-        JsonNode options = question.get("options");
-        if (options != null && options.isArray()) {
-            question.set("options", ContentNodes.shuffled(options, question.path("id").asText()));
-        }
     }
 
     public int questionCount(ExamTest test) {
@@ -279,7 +263,6 @@ public class TestViews {
         node.put("allowBackToQuestions", settings.path("allowBackToQuestions").asBoolean(true));
         node.put("allowBackToPart", settings.path("allowBackToPart").asBoolean(true));
         node.put("allowBackToSection", settings.path("allowBackToSection").asBoolean(true));
-        node.put("shuffleChoices", settings.path("shuffleChoices").asBoolean(false));
         node.put("audioAutoStart", settings.path("audioAutoStart").asBoolean(false));
         boolean videoAutoStart = settings.has("videoAutoStart")
                 ? settings.path("videoAutoStart").asBoolean(false)
@@ -315,7 +298,11 @@ public class TestViews {
             numberScope = "test";
         }
         node.put("questionNumberScope", numberScope);
-        node.put("oneQuestionPerPage", settings.path("oneQuestionPerPage").asBoolean(true));
+        boolean oneQuestionPerPageDefault = examType.equals("CUSTOM") ? false : true;
+        boolean oneQuestionPerPage = settings.has("oneQuestionPerPage") && !settings.path("oneQuestionPerPage").isNull()
+                ? settings.path("oneQuestionPerPage").asBoolean(oneQuestionPerPageDefault)
+                : oneQuestionPerPageDefault;
+        node.put("oneQuestionPerPage", oneQuestionPerPage);
         String errorExplanationMode = settings.path("errorExplanationMode").asText("off");
         if (!errorExplanationMode.equals("off")
                 && !errorExplanationMode.equals("during")

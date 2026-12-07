@@ -28,7 +28,7 @@ class QuestionEnginesTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private final QuestionEngines engines = new QuestionEngines(List.of(
             new ChoiceEngine(), new MultiChoiceEngine(), new JudgementEngine(),
-            new TextAnswerEngine(), new TransformEngine(),
+            new TextAnswerEngine(),
             new MatchingEngine(), new OrderingEngine(),
             new ErrorHuntEngine(), new WrittenEngine(), new SpeakingEngine(), new InlineEngine()));
 
@@ -159,14 +159,6 @@ class QuestionEnginesTest {
     }
 
     @Test
-    void wordFormationWithoutMatchScoresZero() {
-        ObjectNode question = template(QuestionType.WORD_TRANSFORM);
-        GradeOutcome outcome = engines.grade(question, text("constructing"));
-        assertFalse(outcome.needsReview());
-        assertEquals(new BigDecimal("0.00"), outcome.awarded());
-    }
-
-    @Test
     void multipleSelectPublicViewKeepsSelectCount() {
         ObjectNode question = template(QuestionType.MULTIPLE_SELECT);
         int correctCount = question.path("answerKey").path("correctOptionIds").size();
@@ -291,7 +283,7 @@ class QuestionEnginesTest {
             }
             case TEXT_ANSWER -> answer.put("text", "NUMBER".equals(key.path("mode").asText())
                     ? key.path("number").asText() : key.path("accepted").get(0).asText());
-            case TRANSFORM, WRITTEN -> answer.put("text", key.path("accepted").isArray() ? key.path("accepted").get(0).asText() : "Answer text");
+            case WRITTEN -> answer.put("text", key.path("accepted").isArray() ? key.path("accepted").get(0).asText() : "Answer text");
             case MATCHING -> answer.set("pairs", key.path("pairs"));
             case ORDERING -> answer.set("order", key.path("order"));
             case ERROR_HUNT -> {

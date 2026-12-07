@@ -9,7 +9,6 @@ const settings = (patch: Partial<TestSettings> = {}): TestSettings => ({
   allowBackToQuestions: true,
   allowBackToPart: true,
   allowBackToSection: true,
-  shuffleChoices: false,
   focusLossMaxWarnings: null,
   audioAutoStart: false,
   videoAutoStart: false,

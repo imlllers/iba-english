@@ -1,11 +1,12 @@
-import { Box, Button, Stack, Text } from "@mantine/core";
+import { Box, Button, Card, Stack, Text } from "@mantine/core";
 import { useState, type ReactNode } from "react";
 import { PreventExamCopy } from "../PreventExamCopy";
+import { TakeCenteredPage } from "../TakeCenteredPage";
 import { ToeflTakeShell, type RunnerStackedLayout } from "../layouts/toefl/ToeflTakeShell";
 import { AudioVolumeCheck } from "./AudioVolumeCheck";
 import { MicrophoneCheck } from "./MicrophoneCheck";
 
-export type EquipmentCheckLayout = RunnerStackedLayout;
+export type EquipmentCheckLayout = RunnerStackedLayout | "custom";
 export type EquipmentCheckKind = "playback" | "microphone";
 
 const TITLES: Record<EquipmentCheckKind, string> = {
@@ -71,15 +72,8 @@ export function EquipmentCheck({
   starting,
   onContinue,
 }: EquipmentCheckProps) {
-  return (
-    <ToeflTakeShell
-      layout={layout}
-      centerContent
-      fillHeight
-      fullWorkspace={layout === "ielts"}
-      ieltsTakeChrome={layout === "ielts" ? "live" : undefined}
-      headerChildren={headerChildren}
-    >
+  const panel = (
+    <>
       <PreventExamCopy />
       <Box data-equipment-check data-take-intro w="100%">
         <EquipmentCheckPanel
@@ -89,6 +83,27 @@ export function EquipmentCheck({
           onContinue={onContinue}
         />
       </Box>
+    </>
+  );
+  if (layout === "custom") {
+    return (
+      <TakeCenteredPage>
+        <Card w="100%" maw="var(--runner-toefl-centered-pane-max)" px="md" py="sm" bg="white" shadow="sm">
+          {panel}
+        </Card>
+      </TakeCenteredPage>
+    );
+  }
+  return (
+    <ToeflTakeShell
+      layout={layout}
+      centerContent
+      fillHeight
+      fullWorkspace={layout === "ielts"}
+      ieltsTakeChrome={layout === "ielts" ? "live" : undefined}
+      headerChildren={headerChildren}
+    >
+      {panel}
     </ToeflTakeShell>
   );
 }

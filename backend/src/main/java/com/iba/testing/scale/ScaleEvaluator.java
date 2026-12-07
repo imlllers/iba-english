@@ -42,6 +42,9 @@ public class ScaleEvaluator {
         List<String> orderedIds = rawBySection.keySet().stream().toList();
         JsonNode manual = attempt.getScaleManual() == null ? mapper.createObjectNode() : attempt.getScaleManual();
         String examType = attempt.getTestVersion().getSettingsSnapshot().path("examType").asText("CUSTOM");
+        if ("CUSTOM".equals(examType)) {
+            return evaluateCustom(attempt, answers, scale);
+        }
 
         ObjectNode result = mapper.createObjectNode();
         result.put("title", scale.path("title").asText(""));
@@ -146,7 +149,115 @@ public class ScaleEvaluator {
         } else {
             result.put("level", level);
         }
+        if ("IELTS".equals(examType) && !contentHasSpeaking(attempt.getTestVersion().getContentSnapshot())) {
+            result.putNull("total");
+            result.putNull("level");
+        }
         return result;
+    }
+
+    private ObjectNode evaluateCustom(TestAttempt attempt, List<Answer> answers, JsonNode scale) {
+        Map<String, SectionRaw> rawBySection = rawScores(attempt.getTestVersion().getContentSnapshot(), answers);
+        ObjectNode result = mapper.createObjectNode();
+        result.put("title", scale.path("title").asText(""));
+        boolean hasLevels = scale.path("levels").isArray() && !scale.path("levels").isEmpty();
+        result.put("hasLevels", hasLevels);
+        ArrayNode items = result.putArray("sections");
+        double totalRaw = 0;
+        double totalMax = 0;
+        boolean complete = true;
+        int index = 0;
+        for (SectionRaw raw : rawBySection.values()) {
+            ObjectNode item = items.addObject();
+            item.put("index", index++);
+            item.put("name", raw.title);
+            item.put("method", "linear");
+            item.put("min", 0);
+            item.put("max", raw.max.doubleValue());
+            item.put("step", 1);
+            item.put("testSectionTitle", raw.title);
+            item.put("raw", raw.score.doubleValue());
+            item.put("rawMax", raw.max.doubleValue());
+            item.putNull("score");
+            item.put("pending", raw.pending);
+            if (raw.pending) {
+                complete = false;
+            }
+            totalRaw += raw.score.doubleValue();
+            totalMax += raw.max.doubleValue();
+        }
+        result.put("complete", complete && !rawBySection.isEmpty());
+        if (!complete || totalMax <= 0) {
+            result.putNull("total");
+            result.putNull("level");
+            result.putNull("totalMax");
+            return result;
+        }
+        result.put("total", totalRaw);
+        result.put("totalMax", totalMax);
+        double percent = 100 * totalRaw / totalMax;
+        String level = matchLevel(scale.path("levels"), percent);
+        if (level == null) {
+            result.putNull("level");
+        } else {
+            result.put("level", level);
+        }
+        return result;
+    }
+
+    private String matchLevel(JsonNode levels, double value) {
+        String level = null;
+        double best = Double.NEGATIVE_INFINITY;
+        for (JsonNode candidate : levels) {
+            double min = candidate.path("min").asDouble();
+            boolean belowMax = !candidate.path("max").isNumber() || value <= candidate.path("max").asDouble() + EPS;
+            if (value >= min - EPS && belowMax && min > best) {
+                best = min;
+                level = candidate.path("label").asText();
+            }
+        }
+        return level;
+    }
+
+    public ObjectNode rawParticipantBreakdown(TestAttempt attempt, List<Answer> answers) {
+        Map<String, SectionRaw> rawBySection = rawScores(attempt.getTestVersion().getContentSnapshot(), answers);
+        ObjectNode result = mapper.createObjectNode();
+        result.put("title", "");
+        result.put("hasLevels", false);
+        result.putNull("total");
+        result.putNull("level");
+        result.putNull("totalMax");
+        ArrayNode items = result.putArray("sections");
+        int index = 0;
+        boolean complete = true;
+        for (SectionRaw raw : rawBySection.values()) {
+            ObjectNode item = items.addObject();
+            item.put("index", index++);
+            item.put("name", raw.title);
+            item.put("method", "linear");
+            item.put("min", 0);
+            item.put("max", raw.max.doubleValue());
+            item.put("step", 1);
+            item.put("testSectionTitle", raw.title);
+            item.put("raw", raw.score.doubleValue());
+            item.put("rawMax", raw.max.doubleValue());
+            item.putNull("score");
+            item.put("pending", raw.pending);
+            if (raw.pending) {
+                complete = false;
+            }
+        }
+        result.put("complete", complete && !rawBySection.isEmpty());
+        return result;
+    }
+
+    private static boolean contentHasSpeaking(JsonNode content) {
+        for (JsonNode section : content.path("sections")) {
+            if ("SPEAKING".equals(section.path("sectionType").asText(""))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void putScaleMeta(ObjectNode result, JsonNode scale) {

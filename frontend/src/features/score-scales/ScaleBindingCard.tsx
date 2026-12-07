@@ -1,10 +1,8 @@
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { Link } from "react-router-dom";
 import type { ExamDisplayType, ScaleSectionBinding, SectionType, TestScoreScale } from "@/entities/test/types";
 import { Select } from "@/shared/ui/Select";
-import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { preferredScoreScale, scaleExamType, scaleSectionType, scoreScalesApi, type ScoreScale } from "./scoreScale";
 
 export type ScaleTarget = { key: string; title: string; sectionType?: SectionType; binding: ScaleSectionBinding };
@@ -68,7 +66,11 @@ export function ScaleBindingField({ value, examType, examPreset, targets, onChan
       onChange(null);
       return;
     }
-    onChange({ sourceId: scale.id, scale: structuredClone(scale), sections: autoBind(scale, targets) });
+    onChange({
+      sourceId: scale.id,
+      scale: structuredClone(scale),
+      sections: examType === "CUSTOM" ? [] : autoBind(scale, targets),
+    });
   };
 
   const refresh = () => {
@@ -93,16 +95,22 @@ export function ScaleBindingField({ value, examType, examPreset, targets, onChan
   const preferred = preferredScoreScale(scales.data ?? [], examType, examPreset);
   const seen = useRef<{ type: ExamDisplayType; preset: string | null } | null>(null);
   useEffect(() => {
-    if (!scales.data || !preferred) return;
     const previous = seen.current;
     seen.current = { type: examType, preset: examPreset ?? null };
+    if (examType === "CUSTOM") {
+      if (value && previous && previous.type !== "CUSTOM") {
+        onChange(null);
+      }
+      return;
+    }
+    if (!scales.data || !preferred) return;
     const typeChanged = Boolean(previous && previous.type !== examType);
     const keep = source !== undefined && fitting.includes(source);
     if ((typeChanged && !keep) || (!value && !previous)) choose(preferred.id);
-  }, [scales.data, examType, examPreset, preferred?.id, fitting.length]);
+  }, [scales.data, examType, examPreset, preferred?.id, fitting.length, value, onChange]);
 
   useEffect(() => {
-    if (!value || targets.length === 0) return;
+    if (examType === "CUSTOM" || !value || targets.length === 0) return;
     const auto = typedMatches(value.scale, targets);
     const next = value.scale.sections.map((_, index) => {
       const existing = value.sections[index] ?? {};
@@ -122,21 +130,6 @@ export function ScaleBindingField({ value, examType, examPreset, targets, onChan
         options={options}
         onChange={choose}
       />
-      {scales.isSuccess && fitting.length === 0 && (
-        <SettingsHint>
-          Для выбранного типа теста подходящих шкал нет.{" "}
-          <Text
-            component={Link}
-            to={`/teacher/settings?section=scale&create=${examType}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            inherit
-            c="iba"
-          >
-            Создать шкалу
-          </Text>
-        </SettingsHint>
-      )}
       {outdated && (
         <Alert color="iba" variant="light">
           <Group justify="space-between" gap="md" wrap="nowrap">

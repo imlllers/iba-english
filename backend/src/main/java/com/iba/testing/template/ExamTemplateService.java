@@ -184,7 +184,11 @@ public class ExamTemplateService {
             ObjectNode binding = settings.putObject("scoreScale");
             binding.put("sourceId", scale.path("id").asText());
             binding.set("scale", scale);
-            bindScaleSections(binding.putArray("sections"), template.getSections(), scale.path("sections"));
+            if ("CUSTOM".equals(settings.path("examType").asText("CUSTOM"))) {
+                binding.set("sections", mapper.createArrayNode());
+            } else {
+                bindScaleSections(binding.putArray("sections"), template.getSections(), scale.path("sections"));
+            }
         }
         template.setDefaultSettings(settings);
     }
