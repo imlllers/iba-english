@@ -183,6 +183,62 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void customSectionAudioQuestionClosesPriorOnToefl() throws Exception {
+        JsonNode test = createTest(teacher);
+        String id = test.path("id").asText();
+        String sectionId = test.path("sections").get(0).path("id").asText();
+        JsonNode meta = read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andExpect(status().isOk()).andReturn());
+        ObjectNode settings = (ObjectNode) meta.path("settings").deepCopy();
+        settings.put("examType", "TOEFL");
+        ObjectNode update = mapper.createObjectNode();
+        update.put("title", meta.path("title").asText());
+        update.put("description", meta.path("description").asText());
+        update.set("settings", settings);
+        mvc.perform(json(put("/api/teacher/tests/" + id), teacher, update.toString())).andExpect(status().isOk());
+
+        String audioId = read(mvc.perform(multipart("/api/teacher/media")
+                .file(new MockMultipartFile("file", "clip.mp3", "audio/mpeg", mp3Bytes()))
+                .session(teacher).with(csrf())).andExpect(status().isOk()).andReturn()).path("id").asText();
+        addQuestion(teacher, id, sectionId, "SINGLE_CHOICE");
+        JsonNode filled = addQuestion(teacher, id, sectionId, "SINGLE_CHOICE");
+        JsonNode questions = filled.path("sections").get(0).path("questions");
+        assertEquals("CUSTOM", filled.path("sections").get(0).path("sectionType").asText());
+        for (JsonNode question : questions) {
+            ObjectNode body = mapper.createObjectNode().put("type", "SINGLE_CHOICE").put("required", true);
+            body.set("promptContent", question.path("promptContent"));
+            body.set("options", question.path("options"));
+            body.set("answerKey", question.path("answerKey"));
+            body.set("scoringConfig", question.path("scoringConfig"));
+            ObjectNode qSettings = (ObjectNode) question.path("settings").deepCopy();
+            qSettings.put("timeLimitSeconds", 20);
+            ObjectNode audioItem = qSettings.putArray("content").addObject();
+            audioItem.put("id", "q-audio-" + question.path("id").asText());
+            audioItem.put("kind", "audio");
+            audioItem.put("mediaId", audioId);
+            body.set("settings", qSettings);
+            mvc.perform(json(put("/api/teacher/tests/" + id + "/questions/" + question.path("id").asText()), teacher, body.toString()))
+                    .andExpect(status().isOk());
+        }
+
+        mvc.perform(post("/api/teacher/tests/" + id + "/publish").session(teacher).with(csrf())).andExpect(status().isOk());
+        String token = openDefaultAccess(teacher, id);
+        JsonNode attempt = read(mvc.perform(json(post("/api/public/tests/" + token + "/attempts"), null,
+                "{\"participantName\":\"Ann\",\"participantEmail\":\"ann@example.com\"}"))
+                .andExpect(status().isOk()).andReturn());
+        String attemptToken = attempt.path("attemptToken").asText();
+        String firstId = questions.get(0).path("id").asText();
+        String secondId = questions.get(1).path("id").asText();
+        mvc.perform(post("/api/public/attempts/" + attemptToken + "/questions/" + firstId + "/start").with(csrf()))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/public/attempts/" + attemptToken + "/questions/" + secondId + "/start").with(csrf()))
+                .andExpect(status().isOk());
+        JsonNode closed = read(mvc.perform(json(put("/api/public/attempts/" + attemptToken + "/answers/" + firstId), null,
+                "{\"optionId\":\"" + questions.get(0).path("answerKey").path("correctOptionId").asText() + "\"}"))
+                .andExpect(status().isConflict()).andReturn());
+        assertEquals("QUESTION_CLOSED", closed.path("code").asText());
+    }
+
+    @Test
     void publicationRejectsIncompleteQuestionsButDraftSaves() throws Exception {
         JsonNode test = createTest(teacher);
         String id = test.path("id").asText();

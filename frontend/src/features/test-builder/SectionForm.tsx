@@ -1,15 +1,17 @@
 import { ActionIcon, Alert, Badge, Card, Group, Stack, TextInput, Tooltip } from "@mantine/core";
 import { useEffect, useRef, useState } from "react";
 import type { ContentItem, Doc } from "@/entities/question/types";
-import type { ExamDisplayType, Section } from "@/entities/test/types";
+import type { ExamDisplayType, Section, SectionType } from "@/entities/test/types";
 import { ContentFeedEditor } from "@/features/question-types/content/ContentFeedEditor";
 import { scopeItems } from "@/features/question-types/content/contentItems";
 import { anyPartHasContentBedAudio } from "@/features/question-types/content/scopeContentAudio";
 import { serializeInstructionDoc, toInstructionDoc } from "@/features/question-types/content/instructionDoc";
 import { InstructionsField } from "@/features/question-types/widgets/InstructionsField";
+import { SCALE_SECTION_TYPES } from "@/features/score-scales/scoreScale";
 import type { SectionInput } from "@/features/tests/testsApi";
 import { errorMessage } from "@/shared/api/client";
 import { Icon } from "@/shared/ui/Icon";
+import { Select } from "@/shared/ui/Select";
 import { Switch } from "@/shared/ui/Switch";
 import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { SettingsSectionTitle } from "@/shared/ui/SettingsSectionTitle";
@@ -45,6 +47,7 @@ export function SectionForm({
   onDelete,
 }: SectionFormProps) {
   const [title, setTitle] = useState(section.title);
+  const [sectionType, setSectionType] = useState<SectionType>(section.sectionType);
   const [instructions, setInstructions] = useState<Doc>(() => toInstructionDoc(section.instructions));
   const [instructionAudioId, setInstructionAudioId] = useState<string | null>(() => section.instructionAudioId ?? null);
   const [items, setItems] = useState<ContentItem[]>(() => scopeItems(section));
@@ -62,6 +65,7 @@ export function SectionForm({
 
   useEffect(() => {
     setTitle(section.title);
+    setSectionType(section.sectionType);
     setInstructions(toInstructionDoc(section.instructions));
     setInstructionAudioId(section.instructionAudioId ?? null);
     setItems(scopeItems(section));
@@ -77,6 +81,7 @@ export function SectionForm({
 
   const persist = (patch: Partial<{
     title: string;
+    sectionType: SectionType;
     instructions: Doc;
     instructionAudioId: string | null;
     items: ContentItem[];
@@ -93,7 +98,7 @@ export function SectionForm({
       title: nextTitle,
       instructions: serializeInstructionDoc(nextInstructions),
       instructionAudioId: nextInstructionAudio,
-      sectionType: section.sectionType,
+      sectionType: patch.sectionType ?? sectionType,
       timeLimitMinutes: section.timeLimitMinutes,
       timeLimitSeconds: section.timeLimitSeconds ?? null,
       allowBackToQuestions: nextAllowQ,
@@ -142,18 +147,39 @@ export function SectionForm({
           {error ? <Alert color="red" variant="light">{error}</Alert> : null}
           <Stack gap="md" component="section" aria-label="Основные">
             <SettingsSectionTitle>Основные</SettingsSectionTitle>
-            <TextInput
-              label="Название секции"
-              withAsterisk
-              value={title}
-              maxLength={200}
-              placeholder="Введите название"
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                setTitle(value);
-                persist({ title: value });
-              }}
-            />
+            <Group gap="md" wrap="nowrap" align="flex-start" grow>
+              <TextInput
+                label="Название секции"
+                withAsterisk
+                value={title}
+                maxLength={200}
+                placeholder="Введите название"
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setTitle(value);
+                  persist({ title: value });
+                }}
+              />
+              {examType !== "CUSTOM" ? (
+                <Select
+                  label="Тип секции"
+                  withAsterisk
+                  value={sectionType === "CUSTOM" ? "" : sectionType}
+                  options={SCALE_SECTION_TYPES}
+                  onChange={(value) => {
+                    if (!value) return;
+                    const next = value as SectionType;
+                    setSectionType(next);
+                    persist({ sectionType: next });
+                  }}
+                />
+              ) : null}
+            </Group>
+            {examType !== "CUSTOM" && sectionType === "CUSTOM" ? (
+              <Alert color="yellow" variant="light">
+                Выберите тип секции, иначе шкала баллов и оформление экзамена могут работать неправильно
+              </Alert>
+            ) : null}
             <Switch
               label="Можно возвращаться к заданиям в секции"
               labelSize="sm"
@@ -214,7 +240,7 @@ export function SectionForm({
         items={items}
         examType={examType}
         previewScope="section"
-        sectionType={section.sectionType}
+        sectionType={sectionType}
       />
     </Stack>
   );

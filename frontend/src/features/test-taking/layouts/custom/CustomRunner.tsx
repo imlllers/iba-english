@@ -22,11 +22,13 @@ import { useNow } from "@/shared/lib/useNow";
 import { limitSecondsFromSection } from "@/shared/lib/durationMmSs";
 import { partLimitSeconds } from "../../partTiming";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { needsForwardConfirm } from "../../runnerNavigation";
+import { ScopeLeaveDialog } from "../../ScopeLeaveDialog";
 import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { Countdown } from "../../Countdown";
-import { activeGateKey, pageGateAudios, questionAudioReady, speakingPromptCanStart } from "../../pageAudioGate";
+import { activeGateKey, audioDrivenTimedPage, pageGateAudios, questionAudioReady, speakingPromptCanStart } from "../../pageAudioGate";
 import { pageInteractionReady } from "../../partTimerGate";
-import { isSpeakingAutoFlow } from "../../speakingAutoFlow";
+import { isSpeakingAutoFlow, speakingPageRecorded } from "../../speakingAutoFlow";
 import { questionReadingSeconds } from "../../readingPhase";
 import { buildRunnerPages } from "../../runnerPages";
 import { publicApi } from "../../publicApi";
@@ -39,7 +41,7 @@ import { usePersistentPageIndex } from "../../usePersistentPageIndex";
 import { runnerChromeNavButtonSize, showRunnerBack, showRunnerForward } from "../../runnerChromeNav";
 import type { RunnerPage } from "../../runnerPages";
 import type { TestRunnerProps } from "../../runnerTypes";
-import { nextScopeBedTrack, resolveActiveScopeBed } from "../../scopeBedPlayer";
+import { gateKeysSharingMedia, nextScopeBedTrack, resolveActiveScopeBed } from "../../scopeBedPlayer";
 import "./customRunner.css";
 
 const EXAM_TYPE = "CUSTOM" as const;
@@ -102,6 +104,7 @@ export function CustomRunner(props: TestRunnerProps) {
   const totalSlotsCount = pages.reduce((sum, page) => sum + page.count, 0);
   const [index, setIndex] = usePersistentPageIndex(pages, pageStorageKey);
   const [confirming, setConfirming] = useState(false);
+  const [moduleConfirmNext, setModuleConfirmNext] = useState<number | null>(null);
   const [audioDone, setAudioDone] = useState(() => new Set(initialAudioDone));
   const readingStartedAnnounced = useRef(new Set(Object.keys(initialReadingStarted)));
   const [readingDone, setReadingDone] = useState(() => new Set(initialReadingDone));
@@ -125,6 +128,7 @@ export function CustomRunner(props: TestRunnerProps) {
   const current = pages[Math.min(index, pages.length - 1)];
   const expired = useRef(false);
   const advanced = useRef(new Set<string>());
+  const [speakingCompleted, setSpeakingCompleted] = useState<ReadonlySet<string>>(() => new Set());
   const blockAdvanced = useRef(false);
   const questionAdvanced = useRef(new Set<string>());
   const focusLossMax = test.settings.focusLossMaxWarnings ?? 0;
@@ -226,7 +230,8 @@ export function CustomRunner(props: TestRunnerProps) {
     }
   }, [focusSlot, current]);
 
-  const speakingAutoFlow = isSpeakingAutoFlow(EXAM_TYPE, current?.section);
+  const speakingAutoFlow = isSpeakingAutoFlow(EXAM_TYPE, current?.section, current?.questions);
+  const audioDriven = Boolean(current && audioDrivenTimedPage(current));
   const gateQueue = useMemo(() => (current ? pageGateAudios(current) : []), [current]);
   const gateActiveKey = activeGateKey(gateQueue, audioDone);
   const examAudioOn = gateQueue.length > 0;
@@ -253,7 +258,19 @@ export function CustomRunner(props: TestRunnerProps) {
     return () => document.removeEventListener("pointerdown", unlock);
   }, [autoPlayBlocked]);
 
-  const gateAutoPlay = audioAutoStart && !autoPlayBlocked;
+  const activeScopeBed = useMemo(() => {
+    if (!current) return null;
+    return resolveActiveScopeBed({
+      section: current.section,
+      part: current.part ?? null,
+      onIntroPage: false,
+    });
+  }, [current]);
+  const scopeBedTrack = useMemo(() => nextScopeBedTrack(activeScopeBed, audioDone), [activeScopeBed, audioDone]);
+  const bedPending = Boolean(scopeBedTrack);
+  const gateAutoPlay = (demoMode || audioAutoStart || audioDriven || speakingAutoFlow)
+    && !autoPlayBlocked
+    && !bedPending;
 
   const blockExamAudio = useMemo<ExamAudioBinding | undefined>(() => {
     if (!examAudioOn) return undefined;
@@ -282,7 +299,7 @@ export function CustomRunner(props: TestRunnerProps) {
       onAutoPlayBlocked,
       hidden: speakingAutoFlow,
     };
-  }, [examAudioOn, gateAutoPlay, audioDone, gateActiveKey, listenNonce, markAudioEnded, onAutoPlayBlocked, speakingAutoFlow]);
+  }, [examAudioOn, gateAutoPlay, speakingAutoFlow, audioDone, gateActiveKey, listenNonce, markAudioEnded, onAutoPlayBlocked]);
 
   const sectionLeft = (id: string) => leftSeconds(sectionEnds[id], now);
   const partLeft = (id: string) => leftSeconds(partEnds[id], now);
@@ -304,27 +321,12 @@ export function CustomRunner(props: TestRunnerProps) {
     : null;
   const testLeft = timedSectionTypes.length > 0 ? blockLeft : wholeTestLeft;
 
-  const activeScopeBed = useMemo(() => {
-    if (!current) return null;
-    return resolveActiveScopeBed({
-      section: current.section,
-      part: current.part ?? null,
-      onIntroPage: false,
-    });
-  }, [current]);
-  const scopeBedTrack = useMemo(() => nextScopeBedTrack(activeScopeBed, audioDone), [activeScopeBed, audioDone]);
-  const gateActiveItem = gateQueue.find((item) => item.key === gateActiveKey) ?? null;
-
   useEffect(() => {
     if (!current) return;
     onEnterSection(current.section.id);
     if (current.part?.id) onEnterPart?.(current.part.id);
     const readyIds = current.questions
-      .filter((question) => (
-        speakingAutoFlow
-          ? pageInteractionReady(current, gateQueue, audioDone, readingDone, question)
-          : questionAudioReady(gateQueue, audioDone, question)
-      ))
+      .filter((question) => pageInteractionReady(current, gateQueue, audioDone, readingDone, question))
       .map((question) => question.id);
     if (readyIds.length) onEnterQuestions?.(readyIds);
   }, [current?.key, gateQueue, audioDone, readingDone, gateActiveKey, speakingAutoFlow, onEnterSection, onEnterPart, onEnterQuestions, current]);
@@ -358,8 +360,8 @@ export function CustomRunner(props: TestRunnerProps) {
   }, [now, current?.section.id, demoMode, pages, current?.sectionIndex, setIndex]);
 
   useEffect(() => {
-    if (demoMode || !current || !autoAdvanceOnQuestionTimeout) return;
-    if (gateActiveKey !== null) return;
+    if (demoMode || !current || (!autoAdvanceOnQuestionTimeout && !audioDriven)) return;
+    if (gateActiveKey !== null || bedPending) return;
     const pageTimed = (questionId: string) => Boolean(
       current.questions.find((item) => item.id === questionId)?.settings.timeLimitSeconds,
     );
@@ -383,7 +385,7 @@ export function CustomRunner(props: TestRunnerProps) {
         setIndex(index + 1);
       })();
     }
-  }, [now, current?.key, autoAdvanceOnQuestionTimeout, demoMode, gateActiveKey, speakingAutoFlow, index, pages.length, flushAnswers, setIndex, current]);
+  }, [now, current?.key, autoAdvanceOnQuestionTimeout, audioDriven, bedPending, demoMode, gateActiveKey, speakingAutoFlow, index, pages.length, flushAnswers, setIndex, current]);
 
   const canGoTo = (targetIndex: number) => {
     if (targetIndex < 0 || targetIndex >= pages.length) return false;
@@ -515,12 +517,25 @@ export function CustomRunner(props: TestRunnerProps) {
     if (checking) return;
     const stayed = await checkCurrentPage();
     if (stayed) return;
-    if (index < pages.length - 1) goChecked(index + 1);
-    else setConfirming(true);
+    if (index < pages.length - 1) {
+      if (needsForwardConfirm(index, index + 1, pages, test.settings, demoMode)) {
+        setModuleConfirmNext(index + 1);
+        return;
+      }
+      goChecked(index + 1);
+    } else setConfirming(true);
   };
 
   const showBack = showRunnerBack(index, canGoTo);
-  const showForward = showRunnerForward(index, pages.length, canGoTo, gateActiveKey === null, demoMode);
+  const lastPageReady = gateActiveKey === null
+    && !(speakingAutoFlow && current && !speakingPageRecorded(current.questions, answers, speakingCompleted));
+  const showForward = showRunnerForward(
+    index,
+    pages.length,
+    canGoTo,
+    index >= pages.length - 1 ? lastPageReady : gateActiveKey === null,
+    demoMode,
+  );
   const navButtonSize = runnerChromeNavButtonSize(demoMode);
 
   const sectionHeaderSeconds = currentSectionLeft !== null
@@ -663,6 +678,7 @@ export function CustomRunner(props: TestRunnerProps) {
                   : undefined
               }
               onSpeakingComplete={() => {
+                setSpeakingCompleted((prev) => new Set(prev).add(question.id));
                 if (index < pages.length - 1) advanceTo(index + 1);
               }}
               demoMode={demoMode}
@@ -679,22 +695,6 @@ export function CustomRunner(props: TestRunnerProps) {
     return nodes;
   };
 
-  const hiddenGateAudio = gateActiveItem ? (
-    <Box style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0, pointerEvents: "none" }}>
-      <LimitedAudio
-        key={`${current?.key}-${gateActiveItem.key}-${listenNonce}`}
-        src={media.asset(gateActiveItem.mediaId)}
-        limit={0}
-        label="Audio"
-        locked
-        playEnabled
-        autoPlay={gateAutoPlay && !autoPlayBlocked}
-        onEnded={() => markAudioEnded(gateActiveItem.key)}
-        onAutoPlayBlocked={onAutoPlayBlocked}
-      />
-    </Box>
-  ) : null;
-
   const scopeBedAudioNode = scopeBedTrack ? (
     <Box style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0, pointerEvents: "none" }}>
       <LimitedAudio
@@ -704,9 +704,12 @@ export function CustomRunner(props: TestRunnerProps) {
         label="Background"
         locked
         playEnabled
-        autoPlay={audioAutoStart && !autoPlayBlocked}
+        autoPlay={(demoMode || audioAutoStart || audioDriven || speakingAutoFlow) && !autoPlayBlocked}
         completed={audioDone.has(scopeBedTrack.key)}
-        onEnded={() => markAudioEnded(scopeBedTrack.key)}
+        onEnded={() => {
+          markAudioEnded(scopeBedTrack.key);
+          gateKeysSharingMedia(gateQueue, scopeBedTrack.mediaId).forEach(markAudioEnded);
+        }}
         onAutoPlayBlocked={onAutoPlayBlocked}
       />
     </Box>
@@ -760,7 +763,6 @@ export function CustomRunner(props: TestRunnerProps) {
             : "Time for this part is up. You can no longer change your answers in it"}
         </Alert>
       ) : null}
-      {hiddenGateAudio}
       {scopeBedAudioNode}
       {current ? (
         <>
@@ -868,6 +870,18 @@ export function CustomRunner(props: TestRunnerProps) {
           {submitSummary}
         </ConfirmDialog>
       ) : null}
+      <ScopeLeaveDialog
+        current={current}
+        next={moduleConfirmNext != null ? pages[moduleConfirmNext] : null}
+        open={moduleConfirmNext != null}
+        onConfirm={() => {
+          if (moduleConfirmNext != null) {
+            go(moduleConfirmNext);
+          }
+          setModuleConfirmNext(null);
+        }}
+        onClose={() => setModuleConfirmNext(null)}
+      />
     </Box>
   );
 }

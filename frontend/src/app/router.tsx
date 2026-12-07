@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ComponentType } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { createBrowserRouter, Navigate, RouterProvider, useParams } from "react-router-dom";
 import { Loading } from "@/shared/ui/Loading";
 import { RequireRole } from "./RequireRole";
 
@@ -26,49 +26,61 @@ const CalendarPage = page(() => import("@/pages/CalendarPage/CalendarPage"), "Ca
 const AdminUsersPage = page(() => import("@/pages/AdminUsersPage/AdminUsersPage"), "AdminUsersPage");
 const AdminTestsPage = page(() => import("@/pages/AdminTestsPage/AdminTestsPage"), "AdminTestsPage");
 const AdminAuditPage = page(() => import("@/pages/AdminAuditPage/AdminAuditPage"), "AdminAuditPage");
-const AdminSettingsPage = page(() => import("@/pages/AdminSettingsPage/AdminSettingsPage"), "AdminSettingsPage");const TakeTestPage = page(() => import("@/pages/TakeTestPage/TakeTestPage"), "TakeTestPage");
+const AdminSettingsPage = page(() => import("@/pages/AdminSettingsPage/AdminSettingsPage"), "AdminSettingsPage");
+const TakeTestPage = page(() => import("@/pages/TakeTestPage/TakeTestPage"), "TakeTestPage");
 const AttemptResultPage = page(() => import("@/pages/AttemptResultPage/AttemptResultPage"), "AttemptResultPage");
+
+const router = createBrowserRouter([
+  { path: "/", element: <Navigate to="/login" replace /> },
+  { path: "/login", element: <LoginPage /> },
+  { path: "/login/:secret", element: <LoginPage /> },
+  { path: "/forgot-password", element: <ForgotPasswordPage /> },
+  { path: "/reset-password", element: <ResetPasswordPage /> },
+  { path: "/verify-email", element: <VerifyEmailPage /> },
+  { path: "/register", element: <RegisterPage /> },
+  { path: "/forbidden", element: <ForbiddenPage /> },
+  { path: "/t/:publicToken", element: <TakeTestPage /> },
+  { path: "/attempt/:attemptToken/result", element: <AttemptResultPage /> },
+  {
+    element: <RequireRole role="TEACHER" />,
+    children: [
+      { path: "/teacher", element: <Navigate to="/teacher/tests" replace /> },
+      { path: "/teacher/tests", element: <TestsPage /> },
+      { path: "/teacher/calendar", element: <CalendarPage /> },
+      { path: "/teacher/media", element: <MediaPage /> },
+      { path: "/teacher/results/:attemptId?", element: <ResultsPage /> },
+      { path: "/teacher/settings", element: <ProfilePage /> },
+      { path: "/teacher/templates/:templateId", element: <TemplateRedirect /> },
+    ],
+  },
+  {
+    element: <RequireRole role="TEACHER" bare />,
+    children: [
+      { path: "/teacher/tests/:testId", element: <TestBuilderPage /> },
+      { path: "/teacher/tests/:testId/settings", element: <TestSettingsPage /> },
+      { path: "/teacher/tests/:testId/preview", element: <PreviewPage /> },
+      { path: "/teacher/shares/:shareId/preview", element: <SharePreviewPage /> },
+    ],
+  },
+  {
+    element: <RequireRole role="ADMIN" />,
+    children: [
+      { path: "/admin", element: <Navigate to="/admin/teachers" replace /> },
+      { path: "/admin/teachers", element: <AdminUsersPage /> },
+      { path: "/admin/tests", element: <AdminTestsPage /> },
+      { path: "/admin/audit", element: <AdminAuditPage /> },
+      { path: "/admin/settings", element: <AdminSettingsPage /> },
+      { path: "/admin/profile", element: <ProfilePage /> },
+    ],
+  },
+  { path: "*", element: <NotFoundPage /> },
+]);
+
 export function AppRouter() {
   return (
-    <BrowserRouter>
-      <Suspense fallback={<Loading fullPage />}>
-        <Routes>
-          <Route path="/" element={<Navigate to="/login" replace />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/login/:secret" element={<LoginPage />} />
-          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/verify-email" element={<VerifyEmailPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/forbidden" element={<ForbiddenPage />} />
-          <Route path="/t/:publicToken" element={<TakeTestPage />} />
-          <Route path="/attempt/:attemptToken/result" element={<AttemptResultPage />} />
-          <Route element={<RequireRole role="TEACHER" />}>
-            <Route path="/teacher" element={<Navigate to="/teacher/tests" replace />} />
-            <Route path="/teacher/tests" element={<TestsPage />} />
-            <Route path="/teacher/calendar" element={<CalendarPage />} />
-            <Route path="/teacher/media" element={<MediaPage />} />
-            <Route path="/teacher/results/:attemptId?" element={<ResultsPage />} />
-            <Route path="/teacher/settings" element={<ProfilePage />} />
-            <Route path="/teacher/templates/:templateId" element={<TemplateRedirect />} />
-          </Route>
-          <Route element={<RequireRole role="TEACHER" bare />}>
-            <Route path="/teacher/tests/:testId" element={<TestBuilderPage />} />
-            <Route path="/teacher/tests/:testId/settings" element={<TestSettingsPage />} />
-            <Route path="/teacher/tests/:testId/preview" element={<PreviewPage />} />
-            <Route path="/teacher/shares/:shareId/preview" element={<SharePreviewPage />} />
-          </Route>
-          <Route element={<RequireRole role="ADMIN" />}>
-            <Route path="/admin" element={<Navigate to="/admin/teachers" replace />} />
-            <Route path="/admin/teachers" element={<AdminUsersPage />} />
-            <Route path="/admin/tests" element={<AdminTestsPage />} />
-            <Route path="/admin/audit" element={<AdminAuditPage />} />
-            <Route path="/admin/settings" element={<AdminSettingsPage />} />            <Route path="/admin/profile" element={<ProfilePage />} />
-          </Route>
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </Suspense>
-    </BrowserRouter>
+    <Suspense fallback={<Loading fullPage />}>
+      <RouterProvider router={router} />
+    </Suspense>
   );
 }
 

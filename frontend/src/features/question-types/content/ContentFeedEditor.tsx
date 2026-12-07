@@ -80,21 +80,34 @@ export function ContentFeedEditor({
       ) : null}
       {beforeItems}
       {addToolbarAfterBefore ? addToolbar : null}
-      {items.map((item) => (
+      {items.map((item) => {
+        const blockLabel = (
+          <Text size="sm" fw={600} component="span">
+            {item.id === promptId && prompt?.label ? prompt.label : CONTENT_LABELS[item.kind]}
+            {item.id === promptId && promptRequired ? (
+              <span aria-hidden style={{ color: "var(--mantine-color-error)", marginInlineStart: 4 }}>
+                *
+              </span>
+            ) : null}
+          </Text>
+        );
+
+        const removeButton = (
+          <IconButton color="red" label="Удалить" onClick={() => setRemoving(item)}>
+            <Icon name="trash" />
+          </IconButton>
+        );
+
+        return (
         <Stack key={item.id} gap="xs">
-          <Group justify="space-between" gap="md" wrap="nowrap">
-            <Text size="sm" fw={600}>
-              {item.id === promptId && prompt?.label ? prompt.label : CONTENT_LABELS[item.kind]}
-              {item.id === promptId && promptRequired ? (
-                <span aria-hidden style={{ color: "var(--mantine-color-error)", marginInlineStart: 4 }}>
-                  *
-                </span>
-              ) : null}
-            </Text>
-            <IconButton color="red" label="Удалить" onClick={() => setRemoving(item)}>
-              <Icon name="trash" />
-            </IconButton>
-          </Group>
+          {item.kind === "text" ? (
+            <Group justify="space-between" gap="md" wrap="nowrap">
+              {blockLabel}
+              {removeButton}
+            </Group>
+          ) : (
+            blockLabel
+          )}
           {item.kind === "text" ? (
             <RichTextEditor
               key={item.id}
@@ -118,36 +131,43 @@ export function ContentFeedEditor({
                   <VideoPlayer src={media.asset(item.mediaId)} aria-label="Видео" />
                 </Box>
               )}
-              <Button variant="subtle" size="compact-sm" onClick={() => setPicking(item)}>Заменить</Button>
+              <Group gap="md" wrap="nowrap" style={{ flexShrink: 0 }}>
+                <Button variant="subtle" size="compact-sm" onClick={() => setPicking(item)}>Заменить</Button>
+                {removeButton}
+              </Group>
             </Group>
           ) : (
-            <UnstyledButton onClick={() => setPicking(item)} style={{ width: "100%", borderRadius: "var(--mantine-radius-md)" }}>
-              <Paper
-                withBorder
-                radius="md"
-                px="md"
-                py="lg"
-                bg="gray.0"
-                styles={{
-                  root: {
-                    borderStyle: "dashed",
-                    minHeight: 88,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    "&:hover": { borderColor: "var(--mantine-color-iba-4)", background: "var(--mantine-color-iba-0)" },
-                  },
-                }}
-              >
-                <Group justify="center" gap="sm">
-                  <Icon name="upload" />
-                  <SettingsHint>{EMPTY_MEDIA[item.kind]}</SettingsHint>
-                </Group>
-              </Paper>
-            </UnstyledButton>
+            <Group gap="md" wrap="nowrap" align="stretch">
+              <UnstyledButton onClick={() => setPicking(item)} style={{ flex: 1, minWidth: 0, borderRadius: "var(--mantine-radius-md)" }}>
+                <Paper
+                  withBorder
+                  radius="md"
+                  px="md"
+                  py="lg"
+                  bg="gray.0"
+                  styles={{
+                    root: {
+                      borderStyle: "dashed",
+                      minHeight: 88,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      "&:hover": { borderColor: "var(--mantine-color-iba-4)", background: "var(--mantine-color-iba-0)" },
+                    },
+                  }}
+                >
+                  <Group justify="center" gap="sm">
+                    <Icon name="upload" />
+                    <SettingsHint>{EMPTY_MEDIA[item.kind]}</SettingsHint>
+                  </Group>
+                </Paper>
+              </UnstyledButton>
+              <Box style={{ display: "flex", alignItems: "center", flexShrink: 0 }}>{removeButton}</Box>
+            </Group>
           )}
         </Stack>
-      ))}
+        );
+      })}
       {afterItems}
       {addToolbarAfterBefore ? null : addToolbar}
       <MediaPicker

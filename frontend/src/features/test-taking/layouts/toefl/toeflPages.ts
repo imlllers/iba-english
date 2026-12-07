@@ -154,7 +154,8 @@ export function withScopeIntroPages(
     if (currentPart && currentPart !== partId) {
       partId = currentPart;
       if (page.part && partIntro) {
-        const wantsPartIntro = scopeHasInstructionAudio(page.part)
+        const wantsPartIntro = hasText(page.part.instructions)
+          || scopeHasInstructionAudio(page.part)
           || (partExampleIntro && partExampleFilled(page.part.example));
         if (wantsPartIntro) {
           result.push(introPage(page, "part"));
@@ -181,7 +182,7 @@ export function withIntroPages(pages: RunnerPage[], examType: ExamDisplayType): 
     const currentPart = page.part?.id ?? "";
     if (currentPart && currentPart !== partId) {
       partId = currentPart;
-      if (page.part && scopeHasInstructionAudio(page.part)) {
+      if (page.part && (hasText(page.part.instructions) || scopeHasInstructionAudio(page.part))) {
         result.push(introPage(page, "part"));
       }
     }

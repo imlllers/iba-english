@@ -42,6 +42,7 @@ export function QuestionLivePreview({
   const speakingAuto = isSpeakingAutoFlow(
     examType,
     sectionType ? { sectionType, speakingAutoFlow } : undefined,
+    [question],
   );
   const speakingPreviewStatic = (toeic || toefl) && speakingAuto;
 

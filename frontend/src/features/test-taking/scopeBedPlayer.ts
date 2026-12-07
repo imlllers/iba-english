@@ -19,21 +19,51 @@ export function resolveActiveScopeBed(input: {
   if (input.onIntroPage) {
     return null;
   }
+  const queue: { key: string; mediaId: string }[] = [];
   if (scopeHasContentBedAudio(input.section)) {
-    return {
-      scopeKey: "section",
-      scopeId: input.section.id,
-      queue: contentBedQueue("section", input.section.id, scopeItems(input.section)),
-    };
+    queue.push(...contentBedQueue("section", input.section.id, scopeItems(input.section)));
   }
   if (input.part && scopeHasContentBedAudio(input.part)) {
-    return {
-      scopeKey: "part",
-      scopeId: input.part.id,
-      queue: contentBedQueue("part", input.part.id, scopeItems(input.part)),
-    };
+    queue.push(...contentBedQueue("part", input.part.id, scopeItems(input.part)));
   }
-  return null;
+  if (!queue.length) {
+    return null;
+  }
+  return {
+    scopeKey: "section",
+    scopeId: input.section.id,
+    queue,
+  };
+}
+
+export function pageBedReady(
+  page: { section: PublicSection; part: SectionPart | null; intro?: string },
+  done: ReadonlySet<string>,
+) {
+  const bed = resolveActiveScopeBed({
+    section: page.section,
+    part: page.part,
+    onIntroPage: Boolean(page.intro),
+  });
+  if (!bed) {
+    return true;
+  }
+  return bed.queue.every((item) => done.has(item.key));
+}
+
+export function pageHasBedAudio(page: { section: PublicSection; part: SectionPart | null; intro?: string }) {
+  return resolveActiveScopeBed({
+    section: page.section,
+    part: page.part,
+    onIntroPage: Boolean(page.intro),
+  }) != null;
+}
+
+export function gateKeysSharingMedia(
+  gateQueue: readonly { key: string; mediaId: string }[],
+  mediaId: string,
+): string[] {
+  return gateQueue.filter((item) => item.mediaId === mediaId).map((item) => item.key);
 }
 
 export function nextScopeBedTrack(

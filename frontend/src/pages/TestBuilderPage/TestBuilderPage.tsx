@@ -31,6 +31,7 @@ import { scopeItems } from "@/features/question-types/content/contentItems";
 import { toInstructionDoc } from "@/features/question-types/content/instructionDoc";
 import { formatQuestionsHeading, numberQuestionsByScope } from "@/features/question-types/numbering";
 import { typeLabel } from "@/features/question-types/registry";
+import { nextSectionType } from "@/features/score-scales/scoreScale";
 import { AddQuestionDialog } from "@/features/test-builder/AddQuestionDialog";
 import { BuilderBar } from "@/features/test-builder/BuilderBar";
 import { MaterialBlockForm } from "@/features/test-builder/MaterialBlockForm";
@@ -548,7 +549,7 @@ function TestBuilderPageInner() {
       const next = await testsApi.addSection(test.id, {
         title: `Section ${test.sections.length + 1}`,
         instructions: "",
-        sectionType: "CUSTOM",
+        sectionType: nextSectionType(examType, test.sections.map((item) => item.sectionType)),
         timeLimitMinutes: null,
       });
       setTest(next);

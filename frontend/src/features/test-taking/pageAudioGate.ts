@@ -2,6 +2,7 @@ import type { ContentItem, PublicQuestion } from "@/entities/question/types";
 import type { MaterialBlock } from "@/entities/test/types";
 import { blockItems, questionItems } from "@/features/question-types/content/contentItems";
 import type { RunnerPage } from "./runnerPages";
+import { pageBedReady, pageHasBedAudio } from "./scopeBedPlayer";
 
 export type GateAudio = {
   key: string;
@@ -12,6 +13,21 @@ export type GateAudio = {
 
 function audioItems(items: ContentItem[]) {
   return items.filter((item) => item.kind === "audio" && item.mediaId);
+}
+
+export function pageHasGateAudio(page: RunnerPage): boolean {
+  return pageGateAudios(page).length > 0;
+}
+
+export function audioDrivenTimedPage(page: RunnerPage & { intro?: string }): boolean {
+  const timed = page.questions.some((question) => {
+    const seconds = question.settings?.timeLimitSeconds;
+    return typeof seconds === "number" && seconds > 0;
+  });
+  if (!timed) {
+    return false;
+  }
+  return pageHasGateAudio(page) || pageHasBedAudio(page);
 }
 
 export function pageGateAudios(page: RunnerPage): GateAudio[] {
@@ -100,12 +116,15 @@ export function speakingPromptCanStart(
 }
 
 export function questionTimerReady(
-  page: RunnerPage & { groupContent?: boolean },
+  page: RunnerPage & { groupContent?: boolean; intro?: string },
   queue: GateAudio[],
   done: ReadonlySet<string>,
   question: PublicQuestion,
 ) {
   if (page.groupContent) {
+    return false;
+  }
+  if (!pageBedReady(page, done)) {
     return false;
   }
   const blockId = question.materialBlockId ?? page.block?.id ?? null;

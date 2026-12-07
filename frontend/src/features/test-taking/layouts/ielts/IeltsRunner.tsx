@@ -26,11 +26,13 @@ import { useNow } from "@/shared/lib/useNow";
 import { limitSecondsFromSection } from "@/shared/lib/durationMmSs";
 import { partLimitSeconds } from "../../partTiming";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { needsForwardConfirm } from "../../runnerNavigation";
+import { ScopeLeaveDialog } from "../../ScopeLeaveDialog";
 import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { Countdown } from "../../Countdown";
-import { activeGateKey, pageGateAudios, questionAudioReady, speakingPromptCanStart } from "../../pageAudioGate";
+import { activeGateKey, audioDrivenTimedPage, pageGateAudios, questionAudioReady, speakingPromptCanStart } from "../../pageAudioGate";
 import { pageInteractionReady } from "../../partTimerGate";
-import { isSpeakingAutoFlow } from "../../speakingAutoFlow";
+import { isSpeakingAutoFlow, speakingPageRecorded } from "../../speakingAutoFlow";
 import { questionReadingSeconds } from "../../readingPhase";
 import { buildRunnerPages, type RunnerPage } from "../../runnerPages";
 import { publicApi } from "../../publicApi";
@@ -59,7 +61,7 @@ import { IeltsBlockPanel } from "./IeltsBlockPanel";
 import { IeltsScopeHeading } from "./IeltsScopeHeading";
 import { IeltsRunnerPartStrip } from "./IeltsRunnerPartStrip";
 import { feedHasSideContent, withoutAudio } from "./ieltsPreviewPresentation";
-import { nextScopeBedTrack, resolveActiveScopeBed } from "../../scopeBedPlayer";
+import { gateKeysSharingMedia, nextScopeBedTrack, resolveActiveScopeBed } from "../../scopeBedPlayer";
 
 function leftSeconds(end: string | null | undefined, now: number) {
   return end ? Math.ceil((new Date(end).getTime() - now) / 1000) : null;
@@ -139,6 +141,7 @@ export function IeltsRunner(props: TestRunnerProps) {
   const [index, setIndex] = usePersistentPageIndex(pages, pageStorageKey);
   const [focusSlot, setFocusSlot] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [moduleConfirmNext, setModuleConfirmNext] = useState<number | null>(null);
   const [audioDone, setAudioDone] = useState(() => new Set(initialAudioDone));
   const readingStartedAnnounced = useRef(new Set(Object.keys(initialReadingStarted)));
   const [readingDone, setReadingDone] = useState(() => new Set(initialReadingDone));
@@ -280,11 +283,12 @@ export function IeltsRunner(props: TestRunnerProps) {
   const speakingSection = Boolean(current?.section.sectionType === "SPEAKING");
   const writingSection = Boolean(current?.section.sectionType === "WRITING");
   const toeicQuestionBlockHeading = examType === "TOEIC" && (writingSection || speakingSection);
-  const speakingAutoFlow = isSpeakingAutoFlow(examType, current?.section);
-  const speakingPromptAutoplay = speakingAutoFlow && speakingSection;
+  const speakingAutoFlow = isSpeakingAutoFlow(examType, current?.section, current?.questions);
+  const audioDriven = Boolean(current && !currentIntro && audioDrivenTimedPage(current));
   const listeningLocked = toeicListeningScreen && !demoMode;
   const expired = useRef(false);
   const advanced = useRef(new Set<string>());
+  const [speakingCompleted, setSpeakingCompleted] = useState<ReadonlySet<string>>(() => new Set());
   const blockAdvanced = useRef(false);
   const questionAdvanced = useRef(new Set<string>());
   const focusLossMax = test.settings.focusLossMaxWarnings ?? 0;
@@ -304,6 +308,21 @@ export function IeltsRunner(props: TestRunnerProps) {
   const gateQueue = useMemo(() => (current ? pageGateAudios(current) : []), [current]);
   const gateActiveKey = activeGateKey(gateQueue, audioDone);
   const examAudioOn = gateQueue.length > 0;
+  const activeScopeBed = useMemo(() => {
+    if (!current) {
+      return null;
+    }
+    return resolveActiveScopeBed({
+      section: current.section,
+      part: current.part ?? null,
+      onIntroPage: Boolean(currentIntro),
+    });
+  }, [current, currentIntro]);
+  const scopeBedTrack = useMemo(
+    () => nextScopeBedTrack(activeScopeBed, audioDone),
+    [activeScopeBed, audioDone],
+  );
+  const bedPending = Boolean(scopeBedTrack);
 
   const markAudioEnded = useCallback((key: string) => {
     if (!demoMode) {
@@ -333,7 +352,10 @@ export function IeltsRunner(props: TestRunnerProps) {
     return () => document.removeEventListener("pointerdown", unlock);
   }, [autoPlayBlocked]);
 
-  const gateAutoPlay = (audioAutoStart || toeicListeningScreen || speakingPromptAutoplay) && !autoPlayBlocked;
+  const hideExamAudio = toeicListeningScreen || speakingAutoFlow;
+  const gateAutoPlay = (demoMode || audioAutoStart || audioDriven || speakingAutoFlow || toeicListeningScreen)
+    && !autoPlayBlocked
+    && !bedPending;
 
   const blockExamAudio = useMemo<ExamAudioBinding | undefined>(() => {
     if (!examAudioOn) {
@@ -350,7 +372,7 @@ export function IeltsRunner(props: TestRunnerProps) {
       onAutoPlayBlocked,
       hidden: toeicListeningScreen,
     };
-  }, [examAudioOn, gateAutoPlay, audioDone, gateActiveKey, listenNonce, markAudioEnded, onAutoPlayBlocked, toeicListeningScreen]);
+  }, [examAudioOn, gateAutoPlay, toeicListeningScreen, audioDone, gateActiveKey, listenNonce, markAudioEnded, onAutoPlayBlocked]);
 
   const questionExamAudio = useCallback((questionId: string): ExamAudioBinding | undefined => {
     if (!examAudioOn) {
@@ -365,9 +387,9 @@ export function IeltsRunner(props: TestRunnerProps) {
       keyFor: (item) => (item.kind === "audio" && item.mediaId ? `question:${questionId}:${item.id}` : null),
       onEnded: markAudioEnded,
       onAutoPlayBlocked,
-      hidden: toeicListeningScreen || speakingPromptAutoplay,
+      hidden: hideExamAudio,
     };
-  }, [examAudioOn, gateAutoPlay, audioDone, gateActiveKey, listenNonce, markAudioEnded, onAutoPlayBlocked, toeicListeningScreen, speakingPromptAutoplay]);
+  }, [examAudioOn, gateAutoPlay, hideExamAudio, audioDone, gateActiveKey, listenNonce, markAudioEnded, onAutoPlayBlocked]);
 
   const sectionLeft = (id: string) => leftSeconds(sectionEnds[id], now);
   const partLeft = (id: string) => leftSeconds(partEnds[id], now);
@@ -400,10 +422,10 @@ export function IeltsRunner(props: TestRunnerProps) {
     if (!currentIntro || !current) {
       return [] as { key: string; mediaId: string }[];
     }
-    return pageIntroAudios(currentIntro, current.section, current.part ?? null, {
+    return pageIntroAudios(currentIntro, current.section, current.part ?? null, examType, {
       includeExample: currentIntro === "part",
     });
-  }, [currentIntro, current]);
+  }, [currentIntro, current, examType]);
 
   const finishIntroAudio = useCallback(() => {
     markAudioEnded(introQueue[introStep]?.key ?? "");
@@ -475,11 +497,7 @@ export function IeltsRunner(props: TestRunnerProps) {
       onEnterPart?.(current.part.id);
     }
     const readyIds = current.questions
-      .filter((question) => (
-        speakingAutoFlow
-          ? pageInteractionReady(current, gateQueue, audioDone, readingDone, question)
-          : questionAudioReady(gateQueue, audioDone, question)
-      ))
+      .filter((question) => pageInteractionReady(current, gateQueue, audioDone, readingDone, question))
       .map((question) => question.id);
     if (readyIds.length) {
       onEnterQuestions?.(readyIds);
@@ -525,10 +543,10 @@ export function IeltsRunner(props: TestRunnerProps) {
       return;
     }
     const toeicListen = toeicListeningScreen;
-    if (!toeicListen && !autoAdvanceOnQuestionTimeout) {
+    if (!audioDriven && !toeicListen && !autoAdvanceOnQuestionTimeout) {
       return;
     }
-    if (toeicListen && gateActiveKey !== null) {
+    if ((toeicListen || audioDriven) && (gateActiveKey !== null || bedPending)) {
       return;
     }
     const pageTimed = (questionId: string) => Boolean(
@@ -562,7 +580,7 @@ export function IeltsRunner(props: TestRunnerProps) {
         setIndex(index + 1);
       })();
     }
-  }, [now, current?.key, currentIntro, autoAdvanceOnQuestionTimeout, demoMode, gateActiveKey, speakingAutoFlow, toeicListeningScreen, index, pages.length, flushAnswers, current]);
+  }, [now, current?.key, currentIntro, autoAdvanceOnQuestionTimeout, audioDriven, bedPending, demoMode, gateActiveKey, speakingAutoFlow, toeicListeningScreen, index, pages.length, flushAnswers, current]);
 
   const canGoTo = (targetIndex: number) => {
     if (targetIndex < 0 || targetIndex >= pages.length) {
@@ -721,7 +739,8 @@ export function IeltsRunner(props: TestRunnerProps) {
   const hasPartInstr = partInstructions ? instructionHasContent(partInstructions) : false;
 
   const hidePartInstructionsOnQuestions = Boolean(
-    current?.part && examType === "CUSTOM" && partExampleFilled(current.part.example),
+    current?.part
+    && (examType === "IELTS" || (examType === "CUSTOM" && partExampleFilled(current.part.example))),
   );
   const hideSectionInstructionsOnQuestions = ieltsStackedChrome;
   const scopeHeading = (key: string) => (current && examType !== "TOEIC" ? (
@@ -749,6 +768,10 @@ export function IeltsRunner(props: TestRunnerProps) {
       return;
     }
     if (index < pages.length - 1) {
+      if (needsForwardConfirm(index, index + 1, pages, test.settings, demoMode)) {
+        setModuleConfirmNext(index + 1);
+        return;
+      }
       stepForward(index + 1);
     } else {
       setConfirming(true);
@@ -1184,6 +1207,7 @@ export function IeltsRunner(props: TestRunnerProps) {
                     : undefined
                 }
                 onSpeakingComplete={() => {
+                  setSpeakingCompleted((prev) => new Set(prev).add(question.id));
                   if (index < pages.length - 1) {
                     advanceTo(index + 1);
                   }
@@ -1206,24 +1230,11 @@ export function IeltsRunner(props: TestRunnerProps) {
   ) : null;
 
   const introAudio = introQueue[introStep] ?? null;
-  const activeScopeBed = useMemo(() => {
-    if (!current) {
-      return null;
-    }
-    return resolveActiveScopeBed({
-      section: current.section,
-      part: current.part ?? null,
-      onIntroPage: Boolean(currentIntro),
-    });
-  }, [current, currentIntro]);
-  const scopeBedTrack = useMemo(
-    () => nextScopeBedTrack(activeScopeBed, audioDone),
-    [activeScopeBed, audioDone],
-  );
   const gateActiveItem = gateQueue.find((item) => item.key === gateActiveKey) ?? null;
   const demoPendingAudio = demoMode && (
     Boolean(introAudio && currentIntro)
     || gateQueue.some((item) => !audioDone.has(item.key))
+    || Boolean(scopeBedTrack)
   );
   const skipDemoAudio = () => {
     gateQueue.forEach((item) => {
@@ -1232,6 +1243,11 @@ export function IeltsRunner(props: TestRunnerProps) {
       }
     });
     introQueue.forEach((item) => {
+      if (!audioDone.has(item.key)) {
+        markAudioEnded(item.key);
+      }
+    });
+    activeScopeBed?.queue.forEach((item) => {
       if (!audioDone.has(item.key)) {
         markAudioEnded(item.key);
       }
@@ -1265,12 +1281,18 @@ export function IeltsRunner(props: TestRunnerProps) {
         label="Instructions"
         locked
         playEnabled
-        autoPlay={audioAutoStart && !autoPlayBlocked}
+        autoPlay={(demoMode || audioAutoStart) && !autoPlayBlocked}
         onEnded={finishIntroAudio}
         onAutoPlayBlocked={onAutoPlayBlocked}
       />
     </Box>
   ) : null;
+  const introAudioPending = Boolean(
+    currentIntro
+    && introQueue.length > 0
+    && introQueue.some((item) => !audioDone.has(item.key)),
+  );
+  const scopeBedPlaybackAllowed = !introAudioPending;
   const scopeBedAudioNode = scopeBedTrack && activeScopeBed ? (
     <Box style={hiddenPlayerStyle}>
       <LimitedAudio
@@ -1279,10 +1301,13 @@ export function IeltsRunner(props: TestRunnerProps) {
         limit={0}
         label="Background"
         locked
-        playEnabled
-        autoPlay={audioAutoStart && !autoPlayBlocked}
+        playEnabled={scopeBedPlaybackAllowed}
+        autoPlay={scopeBedPlaybackAllowed && (demoMode || audioAutoStart || audioDriven || speakingAutoFlow) && !autoPlayBlocked}
         completed={audioDone.has(scopeBedTrack.key)}
-        onEnded={() => markAudioEnded(scopeBedTrack.key)}
+        onEnded={() => {
+          markAudioEnded(scopeBedTrack.key);
+          gateKeysSharingMedia(gateQueue, scopeBedTrack.mediaId).forEach(markAudioEnded);
+        }}
         onAutoPlayBlocked={onAutoPlayBlocked}
       />
     </Box>
@@ -1337,11 +1362,6 @@ export function IeltsRunner(props: TestRunnerProps) {
     && gateActiveKey === null
     && !screenHasTimedQuestions(current),
   );
-  const introAudioPending = Boolean(
-    currentIntro
-    && introQueue.length > 0
-    && introQueue.some((item) => !audioDone.has(item.key)),
-  );
   const answerSecondsLeft = current && toeicListeningScreen
     ? (() => {
         const lefts = current.questions
@@ -1393,9 +1413,18 @@ export function IeltsRunner(props: TestRunnerProps) {
     })
     : !introAudioPending;
   const showBack = showRunnerBack(index, canGoTo);
+  const lastPageReady = !introAudioPending
+    && (!toeicStackedChrome || gateActiveKey === null)
+    && !(speakingAutoFlow && current && !speakingPageRecorded(current.questions, answers, speakingCompleted));
   const showForward = listeningLocked
     ? toeicListeningStuck
-    : showRunnerForward(index, pages.length, canGoTo, allowChromeNext, demoMode);
+    : showRunnerForward(
+      index,
+      pages.length,
+      canGoTo,
+      index >= pages.length - 1 ? lastPageReady : allowChromeNext,
+      demoMode,
+    );
   const showChromeNav = showBack || showForward;
   const chromeNavButtonSize = ieltsStackedChrome ? "sm" : runnerChromeNavButtonSize(demoMode);
   const ieltsPartFooterStrip = ieltsStackedChrome && current?.part?.id && !currentIntro ? (
@@ -1753,6 +1782,18 @@ export function IeltsRunner(props: TestRunnerProps) {
           {submitSummary}
         </ConfirmDialog>
       )}
+      <ScopeLeaveDialog
+        current={current}
+        next={moduleConfirmNext != null ? pages[moduleConfirmNext] : null}
+        open={moduleConfirmNext != null}
+        onConfirm={() => {
+          if (moduleConfirmNext != null) {
+            stepForward(moduleConfirmNext);
+          }
+          setModuleConfirmNext(null);
+        }}
+        onClose={() => setModuleConfirmNext(null)}
+      />
     </>
   );
 

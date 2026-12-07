@@ -75,9 +75,11 @@ export function PartExampleEditor({ example, onChange, onRemove }: PartExampleEd
                 <IconButton label="Ниже" disabled={index === example.blocks.length - 1} onClick={() => move(index, 1)}>
                   <Icon name="down" />
                 </IconButton>
-                <IconButton color="red" label="Удалить" onClick={() => setRemovingBlock(block)}>
-                  <Icon name="trash" />
-                </IconButton>
+                {(block.kind === "text" || block.kind === "choices" || !block.mediaId) ? (
+                  <IconButton color="red" label="Удалить" onClick={() => setRemovingBlock(block)}>
+                    <Icon name="trash" />
+                  </IconButton>
+                ) : null}
               </Group>
             </Group>
             {block.kind === "text" ? (
@@ -96,7 +98,12 @@ export function PartExampleEditor({ example, onChange, onRemove }: PartExampleEd
                 ) : (
                   <AppAudio src={media.asset(block.mediaId)} maw={360} style={{ flex: 1, minWidth: 0 }} aria-label="Аудиозапись" />
                 )}
-                <Button variant="subtle" size="compact-sm" onClick={() => setPicking(block)}>Заменить</Button>
+                <Group gap="md" wrap="nowrap">
+                  <Button variant="subtle" size="compact-sm" onClick={() => setPicking(block)}>Заменить</Button>
+                  <IconButton color="red" label="Удалить" onClick={() => setRemovingBlock(block)}>
+                    <Icon name="trash" />
+                  </IconButton>
+                </Group>
               </Group>
             ) : (
               <UnstyledButton onClick={() => setPicking(block)} style={{ width: "100%", borderRadius: "var(--mantine-radius-md)" }}>

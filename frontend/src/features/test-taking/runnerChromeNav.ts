@@ -15,8 +15,14 @@ export function showRunnerForward(
   allowNextStep = true,
   demoMode = false,
 ): boolean {
+  if (demoMode) {
+    if (index >= pageCount - 1) {
+      return pageCount > 0;
+    }
+    return canGoTo(index + 1);
+  }
   if (index >= pageCount - 1) {
-    return !demoMode;
+    return allowNextStep;
   }
   return allowNextStep && canGoTo(index + 1);
 }

@@ -28,6 +28,11 @@ export const SCALE_SECTION_TYPES: { value: SectionType; label: string }[] = [
   { value: "SPEAKING", label: "Speaking" },
 ];
 
+export function nextSectionType(examType: ExamDisplayType, used: SectionType[]): SectionType {
+  if (examType === "CUSTOM") return "CUSTOM";
+  return SCALE_SECTION_TYPES.find((item) => !used.includes(item.value))?.value ?? "READING";
+}
+
 export function isCustomScale(scale: ScoreScale): boolean {
   return scaleExamType(scale) === "CUSTOM";
 }

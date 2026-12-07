@@ -11,11 +11,14 @@ export function itemsHaveFeedAudio(items: ContentItem[]): boolean {
   return items.some((item) => item.kind === "audio" && Boolean(item.mediaId));
 }
 
-export function scopeHasInstructionAudio(scope: ScopeWithInstructionAudio): boolean {
-  return Boolean(scope.instructionAudioId?.trim());
+export function scopeHasInstructionAudio(scope: ScopeWithInstructionAudio | null | undefined): boolean {
+  return Boolean(scope?.instructionAudioId?.trim());
 }
 
-export function scopeHasContentBedAudio(scope: ScopeWithInstructionAudio): boolean {
+export function scopeHasContentBedAudio(scope: ScopeWithInstructionAudio | null | undefined): boolean {
+  if (!scope) {
+    return false;
+  }
   return itemsHaveFeedAudio(scopeItems(scope));
 }
 

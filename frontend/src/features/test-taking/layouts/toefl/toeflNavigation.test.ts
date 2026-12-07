@@ -28,7 +28,19 @@ describe("toeflAllowChromeNext", () => {
       listeningLocked: true,
       intro: "section",
       introAudioCount: 1,
+      introAudioPending: true,
     })).toBe(false);
+  });
+
+  it("allows Next on listening part intro after instruction audio", () => {
+    expect(toeflAllowChromeNext({
+      ...base,
+      speakingAutoFlow: false,
+      listeningLocked: true,
+      intro: "part",
+      introAudioCount: 1,
+      introAudioPending: false,
+    })).toBe(true);
   });
 
   it("blocks Next when scope intro audio has not finished", () => {

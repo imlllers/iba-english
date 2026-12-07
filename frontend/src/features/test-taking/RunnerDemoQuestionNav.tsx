@@ -7,6 +7,7 @@ import type { ToeflPage } from "./layouts/toefl/toeflPages";
 import { navUnits } from "./navUnits";
 import type { RunnerPage } from "./runnerPages";
 import { buildNavSections, type NavGroup, type NavSection } from "./runnerNavGroups";
+import { partDemoNavTitleClickable, partDemoNavUsesIntroEntry } from "./ieltsDemoNav";
 
 type RunnerDemoQuestionNavProps = {
   pages: RunnerPage[];
@@ -60,11 +61,12 @@ export function RunnerDemoQuestionNav({
   isSectionLocked,
 }: RunnerDemoQuestionNavProps) {
   const navSections = buildNavSections(pages);
-  const useSectionIntros = examType === "TOEIC" || examType === "IELTS";
-  const usePartIntros = examType === "TOEIC";
+  const useSectionIntros = examType === "TOEIC" || examType === "IELTS" || examType === "TOEFL";
 
   const openPart = (group: NavGroup) => {
-    const page = partEntryPage(group, usePartIntros);
+    const part = group.pages[0]?.part ?? null;
+    const usePartIntroEntry = partDemoNavUsesIntroEntry(examType, part);
+    const page = partEntryPage(group, usePartIntroEntry);
     if (page) {
       onGoToPage(page);
     }
@@ -130,38 +132,53 @@ export function RunnerDemoQuestionNav({
                 </Text>
               </UnstyledButton>
               {section.parts.map((group) => {
-                const active = Boolean(
+                const part = group.pages[0]?.part ?? null;
+                const partTitleClickable = partDemoNavTitleClickable(examType, part);
+                const partActive = Boolean(
                   current
                   && group.partId
                   && current.part?.id === group.partId
-                    && (usePartIntros ? (current as ToeflPage).intro === "part" : false),
+                  && (current as ToeflPage).intro !== "section",
                 );
                 const groupLocked = Boolean(isGroupLocked?.(group));
                 const showPartTitle = group.partId != null;
+                const partTitleColor = groupLocked ? "dimmed" : partActive ? "iba" : undefined;
                 return (
                   <Stack key={group.key} gap={2} pl={showPartTitle ? "md" : 0}>
                     {showPartTitle ? (
-                      <UnstyledButton
-                        className="runner-toefl-demo-nav-title"
-                        onClick={() => {
-                          if (groupLocked) {
-                            return;
-                          }
-                          openPart(group);
-                        }}
-                        disabled={groupLocked}
-                        aria-current={active ? "true" : undefined}
-                      >
+                      partTitleClickable ? (
+                        <UnstyledButton
+                          className="runner-toefl-demo-nav-title"
+                          onClick={() => {
+                            if (groupLocked) {
+                              return;
+                            }
+                            openPart(group);
+                          }}
+                          disabled={groupLocked}
+                          aria-current={partActive ? "true" : undefined}
+                        >
+                          <Text
+                            size="sm"
+                            fw={partActive ? 700 : 600}
+                            ta="left"
+                            c={partTitleColor}
+                            style={{ lineHeight: "var(--mantine-line-height-sm)" }}
+                          >
+                            {group.label}
+                          </Text>
+                        </UnstyledButton>
+                      ) : (
                         <Text
                           size="sm"
-                          fw={active ? 700 : 600}
+                          fw={partActive ? 700 : 600}
                           ta="left"
-                          c={groupLocked ? "dimmed" : active ? "iba" : undefined}
+                          c={partTitleColor ?? "dimmed"}
                           style={{ lineHeight: "var(--mantine-line-height-sm)" }}
                         >
                           {group.label}
                         </Text>
-                      </UnstyledButton>
+                      )
                     ) : null}
                     <Group
                       gap={2}

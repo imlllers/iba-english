@@ -1,6 +1,7 @@
 import { Button, Stack, Text } from "@mantine/core";
 import { useEffect, useRef, useState } from "react";
 import { AppAudio } from "@/shared/ui/AppAudio";
+import { shouldForceResumeLockedAudio } from "./limitedAudioPlayback";
 
 type LimitedAudioProps = {
   src: string;
@@ -38,15 +39,40 @@ export function LimitedAudio({
   onAutoPlayBlocked,
 }: LimitedAudioProps) {
   const timeRef = useRef(0);
+  const durationRef = useRef(0);
+  const startedRef = useRef(false);
+  const finishedRef = useRef(false);
   const [plays, setPlays] = useState(() => readPlays(storageKey));
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
   const [finished, setFinished] = useState(false);
   const autoTried = useRef(false);
+  const unmounted = useRef(false);
+  const endedNotified = useRef(false);
+  const onEndedRef = useRef(onEnded);
+  onEndedRef.current = onEnded;
   const enforced = limit > 0 && Boolean(storageKey);
   const exhausted = enforced && plays >= limit && !playing;
   const done = completed || finished;
   const canStart = playEnabled && !done && !exhausted && !started;
+
+  const finishPlayback = () => {
+    if (endedNotified.current) {
+      return;
+    }
+    endedNotified.current = true;
+    finishedRef.current = true;
+    setPlaying(false);
+    setFinished(true);
+    onEndedRef.current?.();
+  };
+
+  useEffect(() => {
+    unmounted.current = false;
+    return () => {
+      unmounted.current = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!autoPlay || !playEnabled || done || exhausted || autoTried.current || started) {
@@ -57,12 +83,22 @@ export function LimitedAudio({
   }, [autoPlay, playEnabled, done, exhausted, started]);
 
   useEffect(() => {
+    if (!playEnabled) {
+      setPlaying(false);
+    }
+  }, [playEnabled]);
+
+  useEffect(() => {
     if (!autoPlay || !playing || done) {
       return;
     }
     const timer = window.setTimeout(() => {
+      if (unmounted.current || startedRef.current || finishedRef.current) {
+        return;
+      }
       if (timeRef.current === 0) {
         setPlaying(false);
+        startedRef.current = false;
         setStarted(false);
         onAutoPlayBlocked?.();
       }
@@ -77,10 +113,14 @@ export function LimitedAudio({
     }
     srcRef.current = src;
     autoTried.current = false;
+    startedRef.current = false;
+    finishedRef.current = false;
+    endedNotified.current = false;
     setStarted(false);
     setFinished(false);
     setPlaying(false);
     timeRef.current = 0;
+    durationRef.current = 0;
   }, [src]);
 
   if (done && locked) {
@@ -107,18 +147,35 @@ export function LimitedAudio({
             timeRef.current = time;
           }}
           onLoadedMetadata={() => onDurationKnown?.()}
-          onDurationChange={() => onDurationKnown?.()}
+          onDurationChange={(duration) => {
+            if (typeof duration === "number" && Number.isFinite(duration) && duration > 0) {
+              durationRef.current = duration;
+            }
+            onDurationKnown?.();
+          }}
           onPlayChange={(next) => {
-            if (locked && started && !next && !finished) {
-              setPlaying(true);
+            if (locked && playEnabled && !next) {
+              const resume = shouldForceResumeLockedAudio({
+                started: startedRef.current,
+                finished: finishedRef.current,
+                currentTime: timeRef.current,
+                duration: durationRef.current,
+              });
+              if (!resume) {
+                if (startedRef.current && !finishedRef.current) {
+                  finishPlayback();
+                }
+                return;
+              }
+              window.requestAnimationFrame(() => {
+                if (unmounted.current || finishedRef.current) {
+                  return;
+                }
+                setPlaying(true);
+              });
               return;
             }
-            if (!next && !started && autoPlay && autoTried.current) {
-              setPlaying(false);
-              onAutoPlayBlocked?.();
-              return;
-            }
-            if (next && !started) {
+            if (next && !startedRef.current) {
               if (!playEnabled || done) {
                 setPlaying(false);
                 return;
@@ -132,16 +189,13 @@ export function LimitedAudio({
                 setPlays(nextPlays);
                 localStorage.setItem(storageKey!, String(nextPlays));
               }
+              startedRef.current = true;
               setStarted(true);
               onStarted?.();
             }
             setPlaying(next);
           }}
-          onEnded={() => {
-            setPlaying(false);
-            setFinished(true);
-            onEnded?.();
-          }}
+          onEnded={finishPlayback}
         >
           {locked ? (
             <AppAudio.Controls>

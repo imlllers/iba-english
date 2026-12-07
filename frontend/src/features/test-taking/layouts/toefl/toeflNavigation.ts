@@ -46,27 +46,6 @@ export function canGoToToeflPage(
   return allowBackToQuestions;
 }
 
-export function needsToeflForwardConfirm(
-  currentIndex: number,
-  nextIndex: number,
-  pages: RunnerPage[],
-  demoMode: boolean,
-): boolean {
-  if (demoMode || nextIndex <= currentIndex || nextIndex >= pages.length) {
-    return false;
-  }
-  const next = pages[nextIndex];
-  const current = pages[currentIndex];
-  if (!next || !current) {
-    return false;
-  }
-  if (current.section.id !== next.section.id) {
-    return true;
-  }
-  const currentPart = current.part?.id ?? null;
-  const nextPart = next.part?.id ?? null;
-  return currentPart !== nextPart;
-}
 
 type ToeflAllowChromeNextInput = {
   demoMode: boolean;
@@ -88,14 +67,13 @@ export function toeflAllowChromeNext(input: ToeflAllowChromeNextInput): boolean 
   if (input.introAudioPending) {
     return false;
   }
-  if (input.intro && input.introAudioCount === 0) {
+  if (input.intro) {
     return true;
   }
   if (input.speakingAutoFlow) {
     return false;
   }
   return !input.listeningLocked
-    || Boolean(input.intro && input.introAudioCount === 0)
     || Boolean(input.groupContent && !input.examAudioOn)
     || input.earlyNextInGroup
     || input.earlyNextListening;

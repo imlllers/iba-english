@@ -15,8 +15,11 @@ import { attemptMediaUrl, publicApi } from "@/features/test-taking/publicApi";
 import { waitForSpeakingUploads } from "@/features/question-types/engines/speaking/speakingUploadQueue";
 import { attemptStorageKey } from "@/features/test-taking/attemptLeaveLock";
 import { useAnswerSaver } from "@/features/test-taking/useAnswerSaver";
+import { useTestLeaveGuard } from "@/features/test-taking/useTestLeaveGuard";
+import { clearTestPageProgress, isNavigationReload } from "@/features/test-taking/testPageProgress";
 import { ApiError } from "@/shared/api/client";
 import { TakeStatusPage } from "@/features/test-taking/TakeStatusPage";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Loading } from "@/shared/ui/Loading";
 
 type Running = { token: string; test: PublicTest; expiresAt: string | null; blockEndsAt: string | null };
@@ -50,7 +53,9 @@ export function TakeTestPage() {
   const navigate = useNavigate();
   const [running, setRunning] = useState<Running | null>(null);
   const storedAttemptKey = attemptStorageKey(publicToken);
-  const [resuming, setResuming] = useState(() => Boolean(localStorage.getItem(storedAttemptKey)));
+  const [resuming, setResuming] = useState(
+    () => Boolean(localStorage.getItem(storedAttemptKey)) && isNavigationReload(),
+  );
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState("");
   const [participant, setParticipant] = useState<{ name: string; email: string } | null>(null);
@@ -87,7 +92,9 @@ export function TakeTestPage() {
     try {
       await publicApi.submit(attemptToken);
       localStorage.removeItem(storedAttemptKey);
+      clearTestPageProgress(`iba-page:${attemptToken}`);
       sessionStorage.removeItem(`iba-focus-loss:${attemptToken}`);
+      setRunning(null);
       navigate(`/attempt/${attemptToken}/result`, {
         replace: true,
         state: options?.accessClosed ? { accessClosed: true } : undefined,
@@ -107,6 +114,8 @@ export function TakeTestPage() {
   }, [token, submit]);
 
   const saver = useAnswerSaver(token, onFinal);
+  const pageProgressKey = running ? `iba-page:${running.token}` : undefined;
+  const leaveGuard = useTestLeaveGuard(pageProgressKey, Boolean(running) && !submitting);
   const persistAnswers = useCallback(async () => {
     await waitForSpeakingUploads();
     return saver.flush();
@@ -130,32 +139,44 @@ export function TakeTestPage() {
     return () => window.clearTimeout(timer);
   }, [running, accessUntil, persistAnswers, submit]);
 
+  const applyResumedAttempt = useCallback((attemptToken: string, attempt: Awaited<ReturnType<typeof publicApi.resume>>) => {
+    saver.setAnswers(Object.fromEntries(attempt.answers.map((item) => [item.questionId, item.answerData ?? {}])));
+    setRunning({
+      token: attemptToken,
+      test: attempt.test,
+      expiresAt: attempt.expiresAt,
+      blockEndsAt: attempt.blockEndsAt ?? null,
+    });
+    const sections = withoutNullEnds(attempt.sectionEnds);
+    const parts = withoutNullEnds(attempt.partEnds);
+    const questions = withoutNullEnds(attempt.questionEnds);
+    setSectionEnds(sections);
+    setPartEnds(parts);
+    setQuestionEnds(questions);
+    Object.keys(sections).forEach((id) => entered.current.add(id));
+    Object.keys(parts).forEach((id) => enteredParts.current.add(id));
+    Object.keys(questions).forEach((id) => enteredQuestions.current.add(id));
+    setAudioDone(attempt.audioDone ?? []);
+    setReadingStarted(attempt.reading?.started ?? {});
+    setReadingDone(attempt.reading?.done ?? []);
+    setCheckStepIndex(null);
+    setParticipant(null);
+    setStartError("");
+  }, [saver]);
+
   useEffect(() => {
+    if (!resuming) {
+      return;
+    }
     const stored = localStorage.getItem(storedAttemptKey);
     if (!stored) {
+      setResuming(false);
       return;
     }
     publicApi.resume(stored).then(
       (attempt) => {
-        saver.setAnswers(Object.fromEntries(attempt.answers.map((item) => [item.questionId, item.answerData ?? {}])));
-        setRunning({
-          token: stored,
-          test: attempt.test,
-          expiresAt: attempt.expiresAt,
-          blockEndsAt: attempt.blockEndsAt ?? null,
-        });
-        const sections = withoutNullEnds(attempt.sectionEnds);
-        const parts = withoutNullEnds(attempt.partEnds);
-        const questions = withoutNullEnds(attempt.questionEnds);
-        setSectionEnds(sections);
-        setPartEnds(parts);
-        setQuestionEnds(questions);
-        Object.keys(sections).forEach((id) => entered.current.add(id));
-        Object.keys(parts).forEach((id) => enteredParts.current.add(id));
-        Object.keys(questions).forEach((id) => enteredQuestions.current.add(id));
-        setAudioDone(attempt.audioDone ?? []);
-        setReadingStarted(attempt.reading?.started ?? {});
-        setReadingDone(attempt.reading?.done ?? []);
+        localStorage.setItem(storedAttemptKey, stored);
+        applyResumedAttempt(stored, attempt);
         setResuming(false);
       },
       () => {
@@ -163,7 +184,7 @@ export function TakeTestPage() {
         setResuming(false);
       },
     );
-  }, [storedAttemptKey]);
+  }, [applyResumedAttempt, resuming, storedAttemptKey]);
 
   const media = useMemo<MediaResolver | null>(() => token ? {
     asset: (id) => attemptMediaUrl(token, id),
@@ -280,12 +301,28 @@ export function TakeTestPage() {
     void publicApi.markReadingDone(token, questionId);
   }, [token]);
 
+  const forgetStoredAttempt = () => {
+    const previous = localStorage.getItem(storedAttemptKey);
+    if (!previous) {
+      return;
+    }
+    localStorage.removeItem(storedAttemptKey);
+    clearTestPageProgress(`iba-page:${previous}`);
+    sessionStorage.removeItem(`iba-focus-loss:${previous}`);
+    const playsPrefix = `iba-plays:${previous}:`;
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith(playsPrefix))
+      .forEach((key) => localStorage.removeItem(key));
+  };
+
   const startAttempt = async (name: string, email: string) => {
     setStarting(true);
     setStartError("");
     try {
+      forgetStoredAttempt();
       const attempt = await publicApi.start(publicToken, name, email);
       localStorage.setItem(storedAttemptKey, attempt.attemptToken);
+      clearTestPageProgress(`iba-page:${attempt.attemptToken}`);
       saver.setAnswers({});
       setRunning({
         token: attempt.attemptToken,
@@ -338,6 +375,16 @@ export function TakeTestPage() {
   if (running && media) {
     return (
       <MediaProvider value={media}>
+        <ConfirmDialog
+          open={leaveGuard.leaveOpen}
+          title="Leave the test?"
+          cancelLabel="Cancel"
+          confirmLabel="Leave"
+          onConfirm={leaveGuard.confirmLeave}
+          onClose={leaveGuard.cancelLeave}
+        >
+          If you leave now, your progress will be lost and the test will start again from the beginning.
+        </ConfirmDialog>
         <TestRunner
           test={running.test}
           answers={saver.answers}
@@ -371,9 +418,18 @@ export function TakeTestPage() {
           onExpire={() => void persistAnswers().finally(() => void submit(running.token))}
           onFocusLossExhausted={() => void persistAnswers().finally(() => void submit(running.token))}
           flushAnswers={persistAnswers}
-          onSubmit={() => void persistAnswers().then((saved) => saved
-            ? submit(running.token)
-            : setSubmitError("Not all answers were saved. Check your internet connection and press “Submit” again"))}
+          onSubmit={() => {
+            setSubmitting(true);
+            setSubmitError("");
+            void persistAnswers().then((saved) => {
+              if (saved) {
+                void submit(running.token);
+                return;
+              }
+              setSubmitting(false);
+              setSubmitError("Not all answers were saved. Check your internet connection and press “Submit” again");
+            });
+          }}
         />
       </MediaProvider>
     );
