@@ -7,7 +7,9 @@ import { withNormalizedSettings } from "@/entities/test/settings";
 import { partLimitSeconds } from "@/features/test-taking/partTiming";
 import { limitSecondsFromSection } from "@/shared/lib/durationMmSs";
 import { TestRunner } from "@/features/test-taking/TestRunner";
-import { mockPreviewScale, ParticipantResultBody } from "@/features/results/ParticipantResultBody";
+import { mockPreviewTotals, resolvePreviewScale } from "@/features/results/ParticipantResultBody";
+import { ParticipantLiveResultBody } from "@/features/results/ParticipantLiveResultBody";
+import { normalizeResultDetail } from "@/entities/test/resultDisplay";
 import { errorMessage } from "@/shared/api/client";
 import { Loading } from "@/shared/ui/Loading";
 import { MessagePage } from "@/shared/ui/MessagePage";
@@ -104,15 +106,28 @@ export function SharePreviewPage() {
   };
   if (submitted && test.settings.showResultToParticipant) {
     const examType = test.settings.examType ?? "CUSTOM";
+    const previewTotals = mockPreviewTotals(test.sections);
     const body = (
-      <Box w="100%" maw={usesStackedTakeChrome(examType) ? "var(--runner-toefl-centered-pane-max)" : 480}>
-        <ParticipantResultBody
+      <Box
+        w="100%"
+        maw={
+          usesStackedTakeChrome(examType)
+            ? "var(--runner-toefl-centered-pane-max)"
+            : (normalizeResultDetail(test.settings.resultDetail) !== "score_only" || resolvePreviewScale(test.settings, test.sections))
+              ? 560
+              : 480
+        }
+      >
+        <ParticipantLiveResultBody
           examType={examType}
           resultDetail={test.settings.resultDetail}
+          showResultToParticipant
+          emailResultToParticipant={false}
+          hasSpeakingSection={test.sections.some((section) => section.sectionType === "SPEAKING")}
           scoreVisible
-          score={0}
-          maxScore={0}
-          scale={mockPreviewScale(test.settings)}
+          score={previewTotals.score}
+          maxScore={previewTotals.maxScore}
+          scale={resolvePreviewScale(test.settings, test.sections)}
           previewNote="Демо-предпросмотр: пример итога, ответы не оцениваются"
         />
       </Box>

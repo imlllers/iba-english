@@ -563,13 +563,13 @@ class ApiIntegrationTest {
         String id = publishedTest(teacher);
         String token = currentPublicToken(teacher, id);
         JsonNode publicBefore = read(mvc.perform(get("/api/public/tests/" + token)).andExpect(status().isOk()).andReturn());
-        assertFalse(publicBefore.path("settings").path("shuffleChoices").asBoolean());
+        assertFalse(publicBefore.path("settings").path("autoAdvanceOnQuestionTimeout").asBoolean());
         JsonNode afterCalendarOnly = read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andReturn());
         assertFalse(afterCalendarOnly.path("hasUnpublishedChanges").asBoolean());
 
         JsonNode detail = read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andReturn());
         ObjectNode settings = detail.path("settings").deepCopy();
-        settings.put("shuffleChoices", true);
+        settings.put("autoAdvanceOnQuestionTimeout", true);
         ObjectNode update = mapper.createObjectNode();
         update.put("title", detail.path("title").asText());
         update.put("description", detail.path("description").asText());
@@ -578,7 +578,7 @@ class ApiIntegrationTest {
         assertTrue(read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andReturn()).path("hasUnpublishedChanges").asBoolean());
 
         JsonNode publicAfter = read(mvc.perform(get("/api/public/tests/" + token)).andExpect(status().isOk()).andReturn());
-        assertFalse(publicAfter.path("settings").path("shuffleChoices").asBoolean());
+        assertFalse(publicAfter.path("settings").path("autoAdvanceOnQuestionTimeout").asBoolean());
         assertTrue(publicAfter.path("settings").has("availableFrom"));
         assertTrue(publicAfter.path("settings").has("availableUntil"));
     }
@@ -1141,6 +1141,108 @@ class ApiIntegrationTest {
             mvc.perform(json(post("/api/auth/password"), admin, "{\"currentPassword\":\"admin-new-password1\",\"newPassword\":\"admin-password\"}"))
                     .andExpect(status().isOk());
         }
+    }
+
+    @Test
+    void customSubmitReturnsExplanationsIELTSDoesNot() throws Exception {
+        JsonNode test = createTest(teacher);
+        String id = test.path("id").asText();
+        String sectionId = test.path("sections").get(0).path("id").asText();
+        JsonNode meta = read(mvc.perform(get("/api/teacher/tests/" + id).session(teacher)).andExpect(status().isOk()).andReturn());
+        ObjectNode settings = (ObjectNode) meta.path("settings").deepCopy();
+        settings.put("examType", "CUSTOM");
+        settings.put("errorExplanationMode", "after");
+        ObjectNode update = mapper.createObjectNode();
+        update.put("title", meta.path("title").asText());
+        update.put("description", meta.path("description").asText());
+        update.set("settings", settings);
+        mvc.perform(json(put("/api/teacher/tests/" + id), teacher, update.toString())).andExpect(status().isOk());
+
+        JsonNode filled = addQuestion(teacher, id, sectionId, "SINGLE_CHOICE");
+        JsonNode question = filled.path("sections").get(0).path("questions").get(0);
+        String correct = question.path("answerKey").path("correctOptionId").asText();
+        String wrong = question.path("options").get(0).path("id").asText();
+        if (wrong.equals(correct)) {
+            wrong = question.path("options").get(1).path("id").asText();
+        }
+        ObjectNode body = mapper.createObjectNode().put("type", "SINGLE_CHOICE").put("required", true);
+        body.set("promptContent", question.path("promptContent"));
+        body.set("options", question.path("options"));
+        body.set("answerKey", question.path("answerKey"));
+        body.set("scoringConfig", question.path("scoringConfig"));
+        ObjectNode qSettings = (ObjectNode) question.path("settings").deepCopy();
+        qSettings.put("errorExplanation", "The correct answer is option B.");
+        body.set("settings", qSettings);
+        String questionId = question.path("id").asText();
+        mvc.perform(json(put("/api/teacher/tests/" + id + "/questions/" + questionId), teacher, body.toString()))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/api/teacher/tests/" + id + "/publish").session(teacher).with(csrf()))
+                .andExpect(status().isOk());
+        String token = openDefaultAccess(teacher, id);
+        JsonNode attempt = read(mvc.perform(json(post("/api/public/tests/" + token + "/attempts"), null,
+                "{\"participantName\":\"Ann\",\"participantEmail\":\"ann@example.com\"}"))
+                .andExpect(status().isOk()).andReturn());
+        String attemptToken = attempt.path("attemptToken").asText();
+        mvc.perform(json(put("/api/public/attempts/" + attemptToken + "/answers/" + questionId), null,
+                "{\"optionId\":\"" + wrong + "\"}")).andExpect(status().isOk());
+        JsonNode submitted = read(mvc.perform(post("/api/public/attempts/" + attemptToken + "/submit").with(csrf()))
+                .andExpect(status().isOk()).andReturn());
+        assertTrue(submitted.path("explanations").isArray());
+        assertEquals("The correct answer is option B.",
+                submitted.path("explanations").get(0).path("explanation").asText());
+        assertFalse(submitted.path("explanations").get(0).path("correct").asBoolean());
+
+        JsonNode ieltsTest = createTest(teacher);
+        String ieltsId = ieltsTest.path("id").asText();
+        String ieltsSectionId = ieltsTest.path("sections").get(0).path("id").asText();
+        JsonNode ieltsMeta = read(mvc.perform(get("/api/teacher/tests/" + ieltsId).session(teacher)).andExpect(status().isOk()).andReturn());
+        ObjectNode ieltsSettings = (ObjectNode) ieltsMeta.path("settings").deepCopy();
+        ieltsSettings.put("examType", "IELTS");
+        ieltsSettings.put("errorExplanationMode", "both");
+        ObjectNode ieltsUpdate = mapper.createObjectNode();
+        ieltsUpdate.put("title", ieltsMeta.path("title").asText());
+        ieltsUpdate.put("description", ieltsMeta.path("description").asText());
+        ieltsUpdate.set("settings", ieltsSettings);
+        mvc.perform(json(put("/api/teacher/tests/" + ieltsId), teacher, ieltsUpdate.toString())).andExpect(status().isOk());
+        JsonNode ieltsFilled = addQuestion(teacher, ieltsId, ieltsSectionId, "SINGLE_CHOICE");
+        JsonNode ieltsQuestion = ieltsFilled.path("sections").get(0).path("questions").get(0);
+        String ieltsCorrect = ieltsQuestion.path("answerKey").path("correctOptionId").asText();
+        String ieltsWrong = ieltsQuestion.path("options").get(0).path("id").asText();
+        if (ieltsWrong.equals(ieltsCorrect)) {
+            ieltsWrong = ieltsQuestion.path("options").get(1).path("id").asText();
+        }
+        ObjectNode ieltsBody = mapper.createObjectNode().put("type", "SINGLE_CHOICE").put("required", true);
+        ieltsBody.set("promptContent", ieltsQuestion.path("promptContent"));
+        ieltsBody.set("options", ieltsQuestion.path("options"));
+        ieltsBody.set("answerKey", ieltsQuestion.path("answerKey"));
+        ieltsBody.set("scoringConfig", ieltsQuestion.path("scoringConfig"));
+        ObjectNode ieltsQSettings = (ObjectNode) ieltsQuestion.path("settings").deepCopy();
+        ieltsQSettings.put("errorExplanation", "IELTS explanation");
+        ieltsBody.set("settings", ieltsQSettings);
+        String ieltsQuestionId = ieltsQuestion.path("id").asText();
+        mvc.perform(json(put("/api/teacher/tests/" + ieltsId + "/questions/" + ieltsQuestionId), teacher, ieltsBody.toString()))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/teacher/tests/" + ieltsId + "/publish").session(teacher).with(csrf()))
+                .andExpect(status().isOk());
+        String ieltsToken = openDefaultAccess(teacher, ieltsId);
+        JsonNode ieltsAttempt = read(mvc.perform(json(post("/api/public/tests/" + ieltsToken + "/attempts"), null,
+                "{\"participantName\":\"Bob\",\"participantEmail\":\"bob@example.com\"}"))
+                .andExpect(status().isOk()).andReturn());
+        String ieltsAttemptToken = ieltsAttempt.path("attemptToken").asText();
+        mvc.perform(json(put("/api/public/attempts/" + ieltsAttemptToken + "/answers/" + ieltsQuestionId), null,
+                "{\"optionId\":\"" + ieltsWrong + "\"}")).andExpect(status().isOk());
+        JsonNode check = read(mvc.perform(json(
+                post("/api/public/attempts/" + ieltsAttemptToken + "/answers/" + ieltsQuestionId + "/check"), null,
+                "{\"optionId\":\"" + ieltsWrong + "\"}"))
+                .andExpect(status().isOk()).andReturn());
+        assertTrue(check.path("checked").asBoolean());
+        assertFalse(check.has("explanation"));
+        mvc.perform(post("/api/public/attempts/" + ieltsAttemptToken + "/submit").with(csrf()))
+                .andExpect(status().isOk());
+        JsonNode ieltsResult = read(mvc.perform(get("/api/public/attempts/" + ieltsAttemptToken + "/result"))
+                .andExpect(status().isOk()).andReturn());
+        assertFalse(ieltsResult.has("explanations"));
     }
 
     private JsonNode notificationByType(MockHttpSession session, String type, long timeoutMs) throws Exception {

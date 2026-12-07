@@ -261,6 +261,9 @@ public class ExamTestService {
             return;
         }
         String examType = test.getSettings().path("examType").asText("CUSTOM");
+        if ("CUSTOM".equals(examType) && (test.getExamPreset() == null || test.getExamPreset().isBlank())) {
+            return;
+        }
         String scaleId = test.getExamPreset() != null && !test.getExamPreset().isBlank()
                 ? test.getExamPreset().toLowerCase(Locale.ROOT)
                 : examType.toLowerCase(Locale.ROOT);
@@ -284,6 +287,10 @@ public class ExamTestService {
     private void bindScaleSections(ExamTest test, List<UUID> sectionIds) {
         JsonNode bindingNode = test.getSettings().path("scoreScale");
         if (!bindingNode.isObject()) {
+            return;
+        }
+        if ("CUSTOM".equals(test.getSettings().path("examType").asText("CUSTOM"))) {
+            ((ObjectNode) bindingNode).set("sections", mapper.createArrayNode());
             return;
         }
         ObjectNode binding = (ObjectNode) bindingNode;
@@ -632,7 +639,6 @@ public class ExamTestService {
         settings.put("allowBackToQuestions", source.path("allowBackToQuestions").asBoolean(true));
         settings.put("allowBackToPart", source.path("allowBackToPart").asBoolean(true));
         settings.put("allowBackToSection", source.path("allowBackToSection").asBoolean(true));
-        settings.put("shuffleChoices", source.path("shuffleChoices").asBoolean(false));
         settings.put("audioAutoStart", source.path("audioAutoStart").asBoolean(false));
         boolean videoAutoStart = source.has("videoAutoStart")
                 ? source.path("videoAutoStart").asBoolean(false)
@@ -676,7 +682,11 @@ public class ExamTestService {
             }
         }
         settings.put("questionNumberScope", numberScope);
-        settings.put("oneQuestionPerPage", source.path("oneQuestionPerPage").asBoolean(true));
+        boolean oneQuestionPerPageDefault = examType.equals("CUSTOM") ? false : true;
+        boolean oneQuestionPerPage = source.has("oneQuestionPerPage") && !source.path("oneQuestionPerPage").isNull()
+                ? source.path("oneQuestionPerPage").asBoolean(oneQuestionPerPageDefault)
+                : oneQuestionPerPageDefault;
+        settings.put("oneQuestionPerPage", oneQuestionPerPage);
         String errorExplanationMode = source.path("errorExplanationMode").asText("off");
         if (!errorExplanationMode.equals("off")
                 && !errorExplanationMode.equals("during")

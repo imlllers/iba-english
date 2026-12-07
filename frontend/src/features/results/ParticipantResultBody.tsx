@@ -1,10 +1,11 @@
 import { Badge, Group, Stack, Text, Title } from "@mantine/core";
 import type { ParticipantResult } from "@/entities/attempt/types";
 import type { ScaleSection } from "@/entities/scale/types";
-import type { ExamDisplayType, ResultDetail, TestSettings } from "@/entities/test/types";
+import type { ExamDisplayType, PublicSection, ResultDetail, TestSettings } from "@/entities/test/types";
 import { isManual } from "@/features/score-scales/scoreScale";
 import { resultDisplayEnabled } from "@/entities/test/settings";
 import { normalizeResultDetail, resultShowsOverall, resultShowsScaleSections } from "@/entities/test/resultDisplay";
+import { isCustomScale } from "@/features/score-scales/scoreScale";
 import { ScaleResultView } from "@/features/score-scales/ScaleResultView";
 import { formatNumber } from "@/features/score-scales/scoreScale";
 import { formatScore } from "@/shared/lib/format";
@@ -135,10 +136,8 @@ export function mockPreviewScale(settings: TestSettings): ParticipantResult["sca
     return undefined;
   }
   const scale = binding.scale;
-  const ielts = settings.examType === "IELTS";
   const sections = scale.sections.map((section, index) => {
-    const speaking = ielts && section.sectionType === "SPEAKING";
-    const sample = speaking ? { score: null, pending: true } : previewSampleScore(section);
+    const sample = previewSampleScore(section);
     return {
       index,
       name: section.name,
@@ -175,4 +174,99 @@ export function mockPreviewScale(settings: TestSettings): ParticipantResult["sca
     level,
     complete: !open,
   };
+}
+
+function previewQuestionPoints(question: { scoringConfig?: { points?: number } }): number {
+  const points = Number(question.scoringConfig?.points);
+  return Number.isFinite(points) && points > 0 ? points : 1;
+}
+
+export function mockPreviewTotals(sections: PublicSection[]): { score: number; maxScore: number } {
+  let maxScore = 0;
+  for (const section of sections) {
+    for (const question of section.questions ?? []) {
+      maxScore += previewQuestionPoints(question);
+    }
+  }
+  const score = maxScore > 0 ? Math.round(maxScore * 0.6) : 0;
+  return { score, maxScore };
+}
+
+export function mockPreviewRawScale(sections: PublicSection[]): ParticipantResult["scale"] {
+  return {
+    title: "",
+    complete: true,
+    total: null,
+    totalMax: null,
+    hasLevels: false,
+    level: null,
+    sections: sections.map((section, index) => {
+      const rawMax = (section.questions ?? []).reduce((sum, question) => sum + previewQuestionPoints(question), 0);
+      const raw = rawMax > 0 ? Math.round(rawMax * 0.6) : 0;
+      return {
+        index,
+        name: section.title,
+        method: "linear",
+        min: 0,
+        max: rawMax || 1,
+        step: 1,
+        testSectionTitle: section.title,
+        raw,
+        rawMax: rawMax || 1,
+        score: null,
+        pending: false,
+      };
+    }),
+  };
+}
+
+export function resolvePreviewScale(
+  settings: TestSettings,
+  sections: PublicSection[],
+): ParticipantResult["scale"] | undefined {
+  const binding = settings.scoreScale;
+  const hasSpeaking = sections.some((section) => section.sectionType === "SPEAKING");
+  const detail = normalizeResultDetail(settings.resultDetail);
+
+  if (binding?.scale && isCustomScale(binding.scale)) {
+    const totals = mockPreviewTotals(sections);
+    const rawScale = mockPreviewRawScale(sections);
+    if (!rawScale) {
+      return undefined;
+    }
+    const percent = totals.maxScore > 0 ? (100 * totals.score) / totals.maxScore : 0;
+    const levels = binding.scale.levels;
+    const level = levels.length > 0
+      ? levels.find((item) => {
+        const top = item.max ?? item.min;
+        return percent >= item.min && percent <= top;
+      })?.label ?? null
+      : null;
+    return {
+      title: binding.scale.title,
+      sections: rawScale.sections,
+      total: totals.score,
+      totalMax: totals.maxScore,
+      hasLevels: levels.length > 0,
+      level,
+      complete: true,
+    };
+  }
+
+  const bound = mockPreviewScale(settings);
+  if (bound) {
+    if (settings.examType === "IELTS" && !hasSpeaking) {
+      return {
+        ...bound,
+        sections: bound.sections.filter((section) => section.name !== "Speaking"),
+        total: null,
+        level: null,
+      };
+    }
+    return bound;
+  }
+  if (resultShowsScaleSections(detail)) {
+    return mockPreviewRawScale(sections);
+  }
+  return undefined;
 }

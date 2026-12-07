@@ -30,27 +30,6 @@ export function resultShowsScale(detail: ResultDetail): boolean {
   return detail === "score_and_scale";
 }
 
-export function effectiveResultDetail(detail: ResultDetail, hasScale: boolean): ResultDetail {
-  if (resultShowsScaleSections(detail) && !hasScale) {
-    return "score_only";
-  }
-  return detail;
-}
-
-function scaleOption(
-  value: Extract<ResultDetail, "sections_only" | "score_and_scale">,
-  hasScale: boolean,
-): { value: ResultDetail; label: string; disabled?: boolean } {
-  const base = RESULT_DETAIL_LABELS[value];
-  return hasScale
-    ? { value, label: base }
-    : { value, label: `${base} – сначала привяжите шкалу`, disabled: true };
-}
-
-export function buildResultOptions(hasScale: boolean): { value: ResultDetail; label: string; disabled?: boolean }[] {
-  return [
-    { value: "score_only", label: RESULT_DETAIL_LABELS.score_only },
-    scaleOption("sections_only", hasScale),
-    scaleOption("score_and_scale", hasScale),
-  ];
+export function buildResultOptions(): { value: ResultDetail; label: string }[] {
+  return RESULT_DETAILS.map((value) => ({ value, label: RESULT_DETAIL_LABELS[value] }));
 }

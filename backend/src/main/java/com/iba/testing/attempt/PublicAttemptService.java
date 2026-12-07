@@ -382,11 +382,11 @@ public class PublicAttemptService {
         JsonNode question = saveAnswerData(attempt, questionId, answerData);
         ObjectNode node = mapper.createObjectNode();
         String mode = attempt.getTestVersion().getSettingsSnapshot().path("errorExplanationMode").asText("off");
-        if (!duringExplanation(mode)) {
+        String examType = attempt.getTestVersion().getSettingsSnapshot().path("examType").asText("CUSTOM");
+        if (!duringExplanation(mode) || !"CUSTOM".equals(examType)) {
             node.put("checked", true);
             return node;
         }
-        String examType = attempt.getTestVersion().getSettingsSnapshot().path("examType").asText("CUSTOM");
         GradeOutcome outcome = grading.grade(question, answerData == null ? mapper.createObjectNode() : answerData, examType);
         if (outcome.needsReview()) {
             node.put("needsReview", true);
@@ -637,6 +637,11 @@ public class PublicAttemptService {
         } else {
             node.putNull("participantEmail");
         }
+        String examType = settings.path("examType").asText("CUSTOM");
+        String explanationMode = settings.path("errorExplanationMode").asText("off");
+        if ("CUSTOM".equals(examType) && afterExplanation(explanationMode)) {
+            appendExplanationItems(node, attempt);
+        }
         if (!show) {
             node.put("scoreVisible", false);
             return node;
@@ -659,8 +664,19 @@ public class PublicAttemptService {
         } else if (reading && attempt.getStatus() == AttemptStatus.IN_PROGRESS) {
             node.put("scoreVisible", false);
         }
-        if (show && ResultDisplay.showsScale(settings) && attempt.getScaleResult() != null) {
-            node.set("scale", attempt.getScaleResult());
+        if (showScore) {
+            JsonNode scaleResult = attempt.getScaleResult();
+            boolean ieltsNoSpeaking = "IELTS".equals(examType) && !contentHasSpeakingSection(attempt);
+            boolean attachScale = ResultDisplay.showsScale(settings)
+                    || (ResultDisplay.showsOverall(settings) && scaleResult != null && scaleResult.isObject())
+                    || ieltsNoSpeaking;
+            if (attachScale) {
+                if (scaleResult != null && scaleResult.isObject()) {
+                    node.set("scale", scaleResult);
+                } else if (ResultDisplay.showsScale(settings) || ieltsNoSpeaking) {
+                    node.set("scale", scales.rawParticipantBreakdown(attempt, answers.findByAttempt(attempt)));
+                }
+            }
         }
         return node;
     }

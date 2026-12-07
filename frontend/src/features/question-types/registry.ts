@@ -1,6 +1,6 @@
 import type { Engine, QuestionType } from "@/entities/question/types";
 
-export type TypeGroup = "choice" | "gaps" | "text" | "grammar" | "production";
+export type TypeGroup = "choice" | "gaps" | "text" | "production";
 
 type TypeMeta = { label: string; group: TypeGroup; engine: Engine; hint: string };
 
@@ -34,6 +34,7 @@ const TYPE_ALIASES: Record<string, QuestionType> = {
   MATCH_AUDIO: "MATCHING",
   ORDER_PARAGRAPHS: "ORDER_SENTENCES",
   BUILD_SENTENCE: "ORDER_SENTENCES",
+  WORD_TRANSFORM: "SHORT_ANSWER",
 };
 
 export const TYPE_META: Record<QuestionType, TypeMeta> = {
@@ -60,7 +61,6 @@ export const TYPE_META: Record<QuestionType, TypeMeta> = {
   },
   SENTENCE_ERRORS: { label: "Исправить ошибку", group: "text", engine: "ERROR_HUNT", hint: "Каждая строка – отдельное задание; отметить ошибочное слово и вписать исправление" },
   TEXT_ERRORS: { label: "Исправление ошибок в общем тексте", group: "text", engine: "ERROR_HUNT", hint: "В связном тексте отметить ошибочные слова и вписать исправления" },
-  WORD_TRANSFORM: { label: "Образуйте слово", group: "grammar", engine: "TRANSFORM", hint: "Из основы (CONSTRUCT) образовать форму для пропуска (construction)" },
   SHORT_WRITTEN: { label: "Развернутый текстовый ответ", group: "production", engine: "WRITTEN", hint: "Связный текст с лимитом слов; проверяет преподаватель" },
   SPEAKING_RECORDING: { label: "Устный ответ", group: "production", engine: "SPEAKING", hint: "Запись голоса с лимитом времени; проверяет преподаватель" },
 };
@@ -69,7 +69,6 @@ export const GROUPS: { id: TypeGroup; label: string }[] = [
   { id: "choice", label: "Выбор ответа" },
   { id: "gaps", label: "Заполнение пропусков" },
   { id: "text", label: "Структура и сопоставление" },
-  { id: "grammar", label: "Грамматика и лексика" },
   { id: "production", label: "Письменные и устные ответы" },
 ];
 

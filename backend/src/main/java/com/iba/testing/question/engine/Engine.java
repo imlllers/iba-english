@@ -5,7 +5,6 @@ public enum Engine {
     MULTI_CHOICE,
     JUDGEMENT,
     TEXT_ANSWER,
-    TRANSFORM,
     MATCHING,
     ORDERING,
     ERROR_HUNT,

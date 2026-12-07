@@ -63,7 +63,6 @@ const SECTION_TYPES: { value: SectionType; label: string }[] = [
   { value: "READING", label: "Reading" },
   { value: "WRITING", label: "Writing" },
   { value: "SPEAKING", label: "Speaking" },
-  { value: "CUSTOM", label: "Пользовательская" },
 ];
 
 type Draft = {
@@ -307,7 +306,10 @@ export function TemplateEditor({ templateId, onRemoved, headerTarget }: {
               value={examType}
               options={EXAM_TYPE_OPTIONS}
               disabled={template.builtin}
-              onChange={(value) => patchSettings({ examType: (value as ExamDisplayType) || "CUSTOM" })}
+              onChange={(value) => {
+                const next = (value as ExamDisplayType) || "CUSTOM";
+                patchSettings(next === "CUSTOM" ? { examType: next, scoreScale: null } : { examType: next });
+              }}
             />
             <ScaleBindingField
               value={draft.settings.scoreScale}
@@ -332,7 +334,7 @@ export function TemplateEditor({ templateId, onRemoved, headerTarget }: {
             <Table.Thead>
               <Table.Tr>
                 <Table.Th w="20%">Секция</Table.Th>
-                <Table.Th w="20%">Тип</Table.Th>
+                {examType !== "CUSTOM" ? <Table.Th w="20%">Тип</Table.Th> : null}
                 <Table.Th w="40%">Части</Table.Th>
                 <Table.Th w="10%" ta="center">Время</Table.Th>
                 <Table.Th w={COL.action} ta="center">Действие</Table.Th>
@@ -346,7 +348,7 @@ export function TemplateEditor({ templateId, onRemoved, headerTarget }: {
                       <Text fw={600} c="iba">{item.title || `Секция ${index + 1}`}</Text>
                     </UnstyledButton>
                   </Table.Td>
-                  <Table.Td fz="md">{sectionTypeLabel(item.sectionType)}</Table.Td>
+                  {examType !== "CUSTOM" ? <Table.Td fz="md">{sectionTypeLabel(item.sectionType)}</Table.Td> : null}
                   <Table.Td fz="md">{partsSummary(item)}</Table.Td>
                   <Table.Td ta="center" fz="md">
                     {limitSecondsFromSection(item) > 0 ? secondsToMmSs(limitSecondsFromSection(item)) : "–"}
@@ -392,6 +394,7 @@ export function TemplateEditor({ templateId, onRemoved, headerTarget }: {
           section={editing === "new" ? newSection(draft.sections.length) : draft.sections[editing]}
           creating={editing === "new"}
           settings={draft.settings}
+          showSectionType={examType !== "CUSTOM"}
           onClose={() => setEditing(null)}
           onSave={(next) => saveSection(editing, next)}
         />
@@ -430,10 +433,11 @@ type PartRow = { id: number; title: string; oneQuestionPerPage: boolean | null }
 
 let partSeq = 0;
 
-function SectionDialog({ section, creating, settings, onClose, onSave }: {
+function SectionDialog({ section, creating, settings, showSectionType, onClose, onSave }: {
   section: PresetSectionSkeleton;
   creating: boolean;
   settings: TestSettings;
+  showSectionType: boolean;
   onClose: () => void;
   onSave: (section: PresetSectionSkeleton) => void;
 }) {
@@ -487,13 +491,15 @@ function SectionDialog({ section, creating, settings, onClose, onSave }: {
           error={submitted && problem ? problem : undefined}
           onChange={(event) => patch({ title: event.currentTarget.value })}
         />
-        <Select
-          label="Тип секции"
-          withAsterisk
-          value={draft.sectionType}
-          options={SECTION_TYPES}
-          onChange={(value) => patch({ sectionType: (value as SectionType) || "CUSTOM" })}
-        />
+        {showSectionType ? (
+          <Select
+            label="Тип секции"
+            withAsterisk
+            value={draft.sectionType === "CUSTOM" ? "LISTENING" : draft.sectionType}
+            options={SECTION_TYPES}
+            onChange={(value) => patch({ sectionType: (value as SectionType) || "LISTENING" })}
+          />
+        ) : null}
         <MmSsTimeInput
           label="Лимит времени, мм:сс"
           placeholder="Без ограничения"

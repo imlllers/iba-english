@@ -56,6 +56,16 @@ describe("normalizeTestSettings", () => {
     expect(settings.questionNumberScope).toBe("test");
   });
 
+  it("defaults CUSTOM to all questions per page when unset", () => {
+    const settings = normalizeTestSettings({ examType: "CUSTOM" });
+    expect(settings.oneQuestionPerPage).toBe(false);
+  });
+
+  it("defaults official exam types to one question per page when unset", () => {
+    const settings = normalizeTestSettings({ examType: "IELTS" }, "IELTS");
+    expect(settings.oneQuestionPerPage).toBe(true);
+  });
+
   it("defaults to section when toeic_sw scale is bound and scope is unset", () => {
     const settings = normalizeTestSettings({
       examType: "TOEIC",

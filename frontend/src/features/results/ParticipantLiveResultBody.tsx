@@ -1,7 +1,12 @@
+import { useMemo } from "react";
 import { Stack, Text, Title } from "@mantine/core";
-import type { ParticipantResult } from "@/entities/attempt/types";
+import type { ParticipantExplanationItem, ParticipantResult, ScaleResult } from "@/entities/attempt/types";
 import type { ExamDisplayType, ResultDetail } from "@/entities/test/types";
-import { normalizeResultDetail, resultShowsScaleSections } from "@/entities/test/resultDisplay";
+import {
+  normalizeResultDetail,
+  resultShowsOverall,
+  resultShowsScaleSections,
+} from "@/entities/test/resultDisplay";
 import { usesStackedTakeChrome } from "@/features/test-taking/layouts/runnerLayout";
 import { ParticipantOverallScore, ParticipantScoreDisplay } from "@/features/results/ParticipantScoreDisplay";
 
@@ -16,6 +21,8 @@ type ParticipantLiveResultBodyProps = {
   score?: number | null;
   maxScore?: number | null;
   scale?: ParticipantResult["scale"];
+  explanations?: ParticipantExplanationItem[];
+  previewNote?: string;
 };
 
 function liveOverallNumbers(
@@ -43,6 +50,21 @@ function liveOverallNumbers(
   };
 }
 
+function ieltsParticipantScale(
+  scale: ScaleResult | undefined,
+  ieltsSpeakingSeparate: boolean,
+): ScaleResult | undefined {
+  if (!scale || !ieltsSpeakingSeparate) {
+    return scale;
+  }
+  return {
+    ...scale,
+    sections: scale.sections.filter((section) => section.name !== "Speaking"),
+    total: null,
+    level: null,
+  };
+}
+
 export function ParticipantLiveResultBody({
   examType,
   resultDetail,
@@ -54,16 +76,41 @@ export function ParticipantLiveResultBody({
   score,
   maxScore,
   scale,
+  explanations,
+  previewNote,
 }: ParticipantLiveResultBodyProps) {
   const detail = normalizeResultDetail(resultDetail);
+  const wrongExplanations = (explanations ?? []).filter(
+    (item) => item.correct === false && Boolean(item.explanation?.trim()),
+  );
   const ieltsSpeakingSeparate = examType === "IELTS" && !hasSpeakingSection;
-  const showScaleBreakdown = showResultToParticipant && resultShowsScaleSections(detail) && Boolean(scale);
-  const showOverallOnly =
-    showResultToParticipant && scoreVisible && detail === "score_only" && !ieltsSpeakingSeparate;
-  const overall = showOverallOnly ? liveOverallNumbers(scale, score, maxScore) : null;
+  const displayScale = useMemo(
+    () => ieltsParticipantScale(scale, ieltsSpeakingSeparate),
+    [scale, ieltsSpeakingSeparate],
+  );
+  const showOverallTop =
+    showResultToParticipant
+    && scoreVisible
+    && resultShowsOverall(detail)
+    && !ieltsSpeakingSeparate;
+  const overall = showOverallTop ? liveOverallNumbers(displayScale, score, maxScore) : null;
+  const showScaleBreakdown =
+    showResultToParticipant
+    && scoreVisible
+    && Boolean(displayScale)
+    && (resultShowsScaleSections(detail) || ieltsSpeakingSeparate);
+  const hideBreakdownOverall =
+    ieltsSpeakingSeparate
+    || detail === "sections_only"
+    || (detail === "score_and_scale" && showOverallTop);
 
   return (
     <Stack gap="md" align="center" ta="center" w="100%">
+      {previewNote ? (
+        <Text size="sm" c="dimmed" maw={480}>
+          {previewNote}
+        </Text>
+      ) : null}
       <Stack gap="sm" align="center" w="100%">
         {usesStackedTakeChrome(examType) ? (
           <Text
@@ -89,20 +136,31 @@ export function ParticipantLiveResultBody({
         />
       ) : null}
 
-      {ieltsSpeakingSeparate ? (
-        <Text size="md" maw={480}>
-          The Speaking section is taken separately. Your overall band score will be available after it
-        </Text>
-      ) : null}
-
-      {showScaleBreakdown && scale ? (
+      {showScaleBreakdown && displayScale ? (
         <ParticipantScoreDisplay
-          scale={scale}
+          scale={displayScale}
           examType={examType}
           rawScore={score}
           rawMaxScore={maxScore}
-          hideOverall={ieltsSpeakingSeparate || detail === "sections_only"}
+          hideOverall={hideBreakdownOverall}
         />
+      ) : null}
+
+      {wrongExplanations.length > 0 ? (
+        <Stack gap="sm" align="stretch" w="100%" maw={560}>
+          <Text fw={700} ta="left">Incorrect answers</Text>
+          {wrongExplanations.map((item) => {
+            const label = item.count > 1
+              ? `Question ${item.number}-${item.number + item.count - 1}`
+              : `Question ${item.number}`;
+            return (
+              <Stack key={item.questionId} gap={4} align="stretch" ta="left">
+                <Text size="sm" fw={600}>{label}</Text>
+                <Text size="sm" c="dimmed" style={{ whiteSpace: "pre-wrap" }}>{item.explanation}</Text>
+              </Stack>
+            );
+          })}
+        </Stack>
       ) : null}
 
       {emailResultToParticipant ? (

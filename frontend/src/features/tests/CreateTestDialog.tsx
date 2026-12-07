@@ -43,13 +43,23 @@ export function CreateTestDialog({ open, onClose }: { open: boolean; onClose: ()
   });
   const templateId = form.watch("templateId");
   const template = templates.data?.find((item) => item.id === templateId);
+  const emptyTestOff = isExamTypeDisabled("CUSTOM");
+  const enabledTemplates = templates.data?.filter(
+    (item) => !isExamTypeDisabled(item.family) && !isExamTypeDisabled(item.defaultSettings.examType),
+  ) ?? [];
+  const createBlocked = emptyTestOff && !templateId;
 
   useEffect(() => {
-    if (open) {
-      form.reset({ title: "", templateId: "" });
-      void import("@/pages/TestBuilderPage/TestBuilderPage");
-    }
+    if (!open) return;
+    form.reset({ title: "", templateId: "" });
+    void import("@/pages/TestBuilderPage/TestBuilderPage");
   }, [open, form]);
+
+  useEffect(() => {
+    if (!open || !emptyTestOff || templateId) return;
+    const first = enabledTemplates[0]?.id;
+    if (first) form.setValue("templateId", first);
+  }, [open, emptyTestOff, templateId, enabledTemplates, form]);
 
   return (
     <Modal opened={open} onClose={onClose} title="Новый тест" centered>
@@ -68,7 +78,11 @@ export function CreateTestDialog({ open, onClose }: { open: boolean; onClose: ()
             value={form.watch("templateId")}
             onChange={(next) => form.setValue("templateId", next)}
             options={[
-              { value: "", label: "Пустой тест" },
+              {
+                value: "",
+                label: `Пустой тест${emptyTestOff ? DISABLED_SUFFIX : ""}`,
+                disabled: emptyTestOff,
+              },
               ...(templates.data?.map((item) => {
                 const off = isExamTypeDisabled(item.family) || isExamTypeDisabled(item.defaultSettings.examType);
                 return {
@@ -98,12 +112,17 @@ export function CreateTestDialog({ open, onClose }: { open: boolean; onClose: ()
               </List>
             </Stack>
           )}
+          {createBlocked && (
+            <Alert color="yellow" variant="light" role="status">
+              Пустой тест временно недоступен. Выберите шаблон IELTS, TOEFL или TOEIC
+            </Alert>
+          )}
           {create.isError && (
             <Alert color="red" variant="light" role="alert">
               {errorMessage(create.error, "Не удалось создать тест")}
             </Alert>
           )}
-          <Button type="submit" loading={create.isPending}>
+          <Button type="submit" loading={create.isPending} disabled={createBlocked}>
             {create.isPending ? "Создание…" : "Создать"}
           </Button>
         </Stack>

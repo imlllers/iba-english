@@ -115,8 +115,7 @@ export function formatAnswerKeyLines(question: Question, startNumber = 1): Answe
           ids.map((blankId) => blankAnswer(choices, blankId, blanks[blankId])),
         );
       }
-      case "TEXT_ANSWER":
-      case "TRANSFORM": {
+      case "TEXT_ANSWER": {
         const accepted = (key.accepted as string[]) ?? [];
         const text = typeof key.text === "string" ? key.text : "";
         const shown = accepted.length ? accepted.join(" / ") : text.trim();

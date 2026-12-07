@@ -22,9 +22,6 @@ import { SpeakingPlayer } from "./speaking/SpeakingPlayer";
 import { TextAnswerAnswers } from "./text-answer/TextAnswerAnswers";
 import { TextAnswerContent } from "./text-answer/TextAnswerContent";
 import { TextAnswerPlayer } from "./text-answer/TextAnswerPlayer";
-import { TransformAnswers } from "./transform/TransformAnswers";
-import { TransformContent } from "./transform/TransformContent";
-import { TransformPlayer } from "./transform/TransformPlayer";
 import type { EngineUi } from "./types";
 import { WrittenAnswers } from "./written/WrittenAnswers";
 import { WrittenPlayer } from "./written/WrittenPlayer";
@@ -40,7 +37,6 @@ export const ENGINES: Record<Engine, EngineUi> = {
   JUDGEMENT: { prompt: "plain", Content: JudgementContent, Answers: JudgementAnswers, Player: JudgementPlayer, answered: filledMap("answers") },
   INLINE: { prompt: "inline", showPrompt: false, Content: InlineContent, Answers: InlineAnswers, Player: InlinePlayer, answered: filledMap("blanks") },
   TEXT_ANSWER: { prompt: "plain", Content: TextAnswerContent, Answers: TextAnswerAnswers, Player: TextAnswerPlayer, answered: filledText },
-  TRANSFORM: { prompt: "plain", Content: TransformContent, Answers: TransformAnswers, Player: TransformPlayer, answered: filledText },
   MATCHING: { prompt: "plain", Content: MatchingContent, Answers: MatchingAnswers, Player: MatchingPlayer, answered: filledMap("pairs") },
   ORDERING: {
     prompt: "plain",

@@ -49,7 +49,13 @@ public class ScoreScaleService {
     @Transactional(readOnly = true)
     public JsonNode list(UUID ownerId) {
         return repository.findById(ownerId)
-                .map(row -> withTypes(withoutLinear(mergeMissingBuiltins(row.getScales()))))
+                .map(row -> {
+                    JsonNode stored = row.getScales();
+                    if (stored == null || !stored.isArray()) {
+                        stored = mapper.createArrayNode();
+                    }
+                    return withTypes(withoutLinear(mergeMissingBuiltins(stored)));
+                })
                 .orElseGet(() -> builtin.deepCopy());
     }
 
@@ -202,6 +208,23 @@ public class ScoreScaleService {
             created.setOwnerId(ownerId);
             return created;
         });
+        java.util.Set<String> existingIds = new java.util.HashSet<>();
+        JsonNode previousScales = row.getScales();
+        if (previousScales != null && previousScales.isArray()) {
+            for (JsonNode existing : previousScales) {
+                existingIds.add(existing.path("id").asText(""));
+            }
+        }
+        for (JsonNode scale : scales) {
+            String id = scale.path("id").asText("");
+            if (starter(id) != null || existingIds.contains(id)) {
+                continue;
+            }
+            String type = scale.path("examType").asText("CUSTOM");
+            if (!type.isBlank() && !"CUSTOM".equals(type)) {
+                throw invalid("Новую шкалу можно создать только для пользовательского теста");
+            }
+        }
         row.setScales(scales);
         row.setUpdatedAt(OffsetDateTime.now());
         return repository.save(row).getScales();
@@ -229,7 +252,6 @@ public class ScoreScaleService {
         sections.add(section(mapper, "Listening", 1, 9, 0.5, tableConvert(mapper, 40, (ArrayNode) mapper.readTree(IELTS_LISTENING))));
         sections.add(section(mapper, "Reading", 1, 9, 0.5, tableConvert(mapper, 40, (ArrayNode) mapper.readTree(IELTS_READING))));
         sections.add(section(mapper, "Writing", 1, 9, 0.5, manual(mapper)));
-        sections.add(section(mapper, "Speaking", 1, 9, 0.5, manual(mapper)));
         return exam(mapper, "ielts", "IELTS", sections, "average", 0.5, levels(mapper,
                 "A1", 1, 2.5, "A2", 3, 3.5, "B1", 4, 5, "B2", 5.5, 6.5, "C1", 7, 8, "C2", 8.5, 9));
     }

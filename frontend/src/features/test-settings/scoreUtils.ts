@@ -12,7 +12,6 @@ export function questionMaxScore(question: Question): number {
     case "CHOICE":
     case "MULTI_CHOICE":
     case "TEXT_ANSWER":
-    case "TRANSFORM":
     case "ORDERING":
       return num("points") ?? 0;
     case "JUDGEMENT": {
@@ -54,7 +53,6 @@ export function primaryScoreField(question: Question): { key: string; label: str
     case "CHOICE":
     case "MULTI_CHOICE":
     case "TEXT_ANSWER":
-    case "TRANSFORM":
     case "ORDERING":
       return { key: "points", label: "Баллы" };
     case "JUDGEMENT":

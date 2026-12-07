@@ -18,7 +18,7 @@ export function navUnits(page: RunnerPage, answers: Record<string, AnswerData>, 
     const slots = questionSlotCount(question, examType);
     let answered = 0;
     for (let offset = 0; offset < slots; offset += 1) {
-      if (isSlotAnswered(question, answers[question.id], offset)) answered += 1;
+      if (isSlotAnswered(question, answers[question.id], offset, examType)) answered += 1;
     }
     const blockId = question.materialBlockId ?? null;
     const last = units[units.length - 1];

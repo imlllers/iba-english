@@ -1,4 +1,4 @@
-import type { ConvertMethod, ConvertRow, SectionConvert, ScaleSection, RoundMode, Aggregate, ScoreScale } from "@/entities/scale/types";
+import type { ConvertMethod, ConvertRow, SectionConvert, ScaleLevel, ScaleSection, RoundMode, Aggregate, ScoreScale } from "@/entities/scale/types";
 
 import type { ExamDisplayType, SectionType } from "@/entities/test/types";
 import { api, json } from "@/shared/api/client";
@@ -26,13 +26,16 @@ export const SCALE_SECTION_TYPES: { value: SectionType; label: string }[] = [
   { value: "READING", label: "Reading" },
   { value: "WRITING", label: "Writing" },
   { value: "SPEAKING", label: "Speaking" },
-  { value: "CUSTOM", label: "Пользовательская" },
 ];
+
+export function isCustomScale(scale: ScoreScale): boolean {
+  return scaleExamType(scale) === "CUSTOM";
+}
 
 export function scaleSectionType(section: ScaleSection): SectionType {
   if (section.sectionType) return section.sectionType;
   const byName = section.name.trim().toUpperCase();
-  return SCALE_SECTION_TYPES.some((item) => item.value === byName && byName !== "CUSTOM") ? (byName as SectionType) : "CUSTOM";
+  return SCALE_SECTION_TYPES.some((item) => item.value === byName) ? (byName as SectionType) : "CUSTOM";
 }
 
 const BUILTIN_EXAM_TYPES: Record<string, ExamDisplayType> = {
@@ -41,6 +44,8 @@ const BUILTIN_EXAM_TYPES: Record<string, ExamDisplayType> = {
   toeic: "TOEIC",
   toeic_sw: "TOEIC",
 };
+
+export const BUILTIN_SCALE_IDS = new Set(["ielts", "toefl", "toeic", "toeic_sw"]);
 
 export function scaleExamType(scale: ScoreScale): ExamDisplayType {
   return scale.examType ?? BUILTIN_EXAM_TYPES[scale.id] ?? "CUSTOM";
@@ -62,6 +67,7 @@ export function preferredScoreScale(
   return fitting.find((scale) => scale.id === presetId) ?? fitting[0];
 }
 export function sectionTypeLabel(type: SectionType): string {
+  if (type === "CUSTOM") return "Пользовательская";
   return SCALE_SECTION_TYPES.find((item) => item.value === type)?.label ?? "Пользовательская";
 }
 
@@ -81,6 +87,13 @@ export function sectionHint(section: ScaleSection): string {
 }
 
 export function normalizeScale(scale: ScoreScale): ScoreScale {
+  if (isCustomScale(scale)) {
+    return {
+      ...scale,
+      title: scale.title.trim(),
+      levels: [...scale.levels].sort((a, b) => a.min - b.min).map((level) => ({ ...level, label: level.label.trim() })),
+    };
+  }
   return {
     ...scale,
     title: scale.title.trim(),
@@ -94,8 +107,25 @@ export function normalizeScale(scale: ScoreScale): ScoreScale {
   };
 }
 
+function validateLevels(levels: ScaleLevel[], percent: boolean): string | null {
+  for (const level of levels) {
+    if (!level.label.trim()) return "У каждого уровня должно быть название";
+    const max = level.max ?? level.min;
+    if (percent) {
+      if (level.min < 0 || level.min > 100 || max < 0 || max > 100) {
+        return `${level.label}: проценты от 0 до 100`;
+      }
+    }
+    if (level.min > max) return `${level.label}: «от» больше «до»`;
+  }
+  return null;
+}
+
 export function validateScale(scale: ScoreScale): string | null {
   if (!scale.title.trim()) return "Укажите название";
+  if (isCustomScale(scale)) {
+    return validateLevels(scale.levels, true);
+  }
   if (scale.sections.length === 0) return "Добавьте хотя бы одну секцию";
   for (const section of scale.sections) {
     if (!section.name.trim()) return "У каждой секции должно быть название";
@@ -109,22 +139,19 @@ export function validateScale(scale: ScoreScale): string | null {
       if (row.from > row.to) return `${section.name}: в строке «от» больше «до»`;
     }
   }
-  for (const level of scale.levels) {
-    if (!level.label.trim()) return "У каждого уровня должно быть название";
-  }
-  return null;
+  return validateLevels(scale.levels, false);
 }
 
 export function formatNumber(value: number): string {
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(3)));
 }
 
-export function newScale(examType: ExamDisplayType = "CUSTOM"): ScoreScale {
+export function newScale(): ScoreScale {
   return {
     id: crypto.randomUUID(),
     title: "Новая шкала",
-    examType,
-    sections: [{ name: "Section 1", min: 0, max: 0, step: 0.5, convert: { method: "table", table: [{ from: 0, to: 0, score: 0 }] } }],
+    examType: "CUSTOM",
+    sections: [],
     aggregate: "sum",
     round: { step: null, mode: "nearest" },
     levels: [],

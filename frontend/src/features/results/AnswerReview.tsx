@@ -25,7 +25,7 @@ export type NumberedAnswer = { answer: ReviewedAnswer; start: number; count: num
 
 function acceptedAnswers(question: Question) {
   const engine = engineOf(question.type);
-  if (engine === "TEXT_ANSWER" || engine === "TRANSFORM") {
+  if (engine === "TEXT_ANSWER") {
     const key = question.answerKey as TextRule & { mode?: string };
     return key.mode && key.mode !== "TEXT" ? null : (key.accepted ?? null);
   }

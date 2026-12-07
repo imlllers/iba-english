@@ -206,7 +206,7 @@ export function PartForm({
             </SettingsHint>
           ) : (
             <SettingsHint>
-              Аудио в ленте – фон на всю часть, если у секции нет своего фона
+              Фоновое аудио на всю часть. Если у секции уже есть своё аудио в контенте, фон части не включается
             </SettingsHint>
           )}
           {showExample && example ? (

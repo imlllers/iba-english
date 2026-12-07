@@ -180,7 +180,6 @@ public class PresetCatalog {
         map.put("allowBackToSection", allowBackToSection);
         map.put("audioAutoStart", audioAutoStart);
         map.put("videoAutoStart", videoAutoStart);
-        map.put("shuffleChoices", false);
         return map;
     }
 

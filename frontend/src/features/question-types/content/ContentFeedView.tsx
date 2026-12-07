@@ -55,14 +55,22 @@ export function ContentFeedView({
     return null;
   }
   return (
-    <Stack gap="md">
+    <Stack gap="md" className="question-stimulus-feed">
       {visible.map((item) => {
         if (item.kind === "text") {
           if (item.id === promptId) {
             const node = renderPrompt?.(item);
-            return node ? <Box key={item.id}>{node}</Box> : null;
+            return node ? (
+              <Box key={item.id} className="question-feed-item question-feed-item--prompt">
+                {node}
+              </Box>
+            ) : null;
           }
-          return <PromptView key={item.id} doc={item.doc ?? { type: "doc" }} />;
+          return (
+            <Box key={item.id} className="question-feed-item question-feed-item--text">
+              <PromptView doc={item.doc ?? { type: "doc" }} />
+            </Box>
+          );
         }
         const src = media.asset(item.mediaId!);
         if (teacherReview && (item.kind === "image" || item.kind === "audio" || item.kind === "video")) {
@@ -70,7 +78,7 @@ export function ContentFeedView({
         }
         if (item.kind === "image") {
           return (
-            <Box key={item.id} className="iba-task-media" style={TASK_MEDIA_ROW}>
+            <Box key={item.id} className="question-feed-item question-feed-item--image iba-task-media" style={TASK_MEDIA_ROW}>
               <Image
                 src={src}
                 alt="Task material"
@@ -88,7 +96,7 @@ export function ContentFeedView({
         }
         if (item.kind === "video") {
           return (
-            <Box key={item.id} className="iba-task-media" style={TASK_MEDIA_ROW}>
+            <Box key={item.id} className="question-feed-item question-feed-item--video iba-task-media" style={TASK_MEDIA_ROW}>
               <VideoPlayer
                 src={src}
                 aria-label="Task video"
@@ -105,6 +113,7 @@ export function ContentFeedView({
         return (
           <Box
             key={gateKey && gateKey === examAudio?.activeKey ? `${item.id}-${examAudio.remountToken ?? 0}` : item.id}
+            className="question-feed-item question-feed-item--audio"
             data-exam-audio-key={gateKey ?? undefined}
             style={gateKey && examAudio?.hidden ? HIDDEN_PLAYER : { display: "flex", justifyContent: "center", width: "100%" }}
           >

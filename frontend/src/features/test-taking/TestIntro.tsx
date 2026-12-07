@@ -7,7 +7,7 @@ import { PromptView } from "@/features/question-types/prompt/PromptView";
 import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { PreventExamCopy } from "./PreventExamCopy";
 import { TakeCenteredPage } from "./TakeCenteredPage";
-import { runnerLayoutOf, usesStackedTakeChrome } from "./layouts/runnerLayout";
+import { stackedLayoutOf, usesStackedTakeChrome } from "./layouts/runnerLayout";
 import { ToeflTakeShell } from "./layouts/toefl/ToeflTakeShell";
 import { TOEFL_CARD_CONTENT_TOP_OFFSET } from "./layouts/toefl/toeflCardLayout";
 
@@ -43,7 +43,7 @@ export function TestIntro({ test, starting, error, notice, submitLabel = "Start 
   const [submitted, setSubmitted] = useState(false);
   const examType = normalizeExamDisplayType(test.settings?.examType, test.examPreset);
   const stackedIntro = usesStackedTakeChrome(examType);
-  const runnerLayout = stackedIntro ? runnerLayoutOf(examType) : null;
+  const runnerLayout = stackedIntro ? stackedLayoutOf(examType) : null;
   const ieltsIntro = runnerLayout === "ielts";
   const needName = true;
   const needEmail = test.settings.requireParticipantEmail !== false;

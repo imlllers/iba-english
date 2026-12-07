@@ -63,20 +63,66 @@ describe("ParticipantLiveResultBody", () => {
     expect(screen.getByText(/Your result will be sent to/i).textContent).toContain("sent to");
   });
 
+  it("shows incorrect answer explanations only", () => {
+    wrap(
+      <ParticipantLiveResultBody
+        examType="CUSTOM"
+        resultDetail="score_only"
+        showResultToParticipant
+        emailResultToParticipant={false}
+        hasSpeakingSection
+        scoreVisible
+        score={1}
+        maxScore={5}
+        explanations={[
+          { questionId: "a", number: 1, count: 1, correct: false, explanation: "Use past simple here." },
+          { questionId: "b", number: 2, count: 1, correct: true, explanation: "Hidden" },
+          { questionId: "c", number: 3, count: 1, correct: false },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Incorrect answers").textContent).toBe("Incorrect answers");
+    expect(screen.getByText("Use past simple here.").textContent).toBe("Use past simple here.");
+    expect(screen.queryByText("Hidden")).toBeNull();
+  });
+
   it("hides overall score for IELTS without Speaking section", () => {
     wrap(
       <ParticipantLiveResultBody
         examType="IELTS"
-        resultDetail="score_only"
+        resultDetail="sections_only"
         showResultToParticipant
         emailResultToParticipant={false}
         hasSpeakingSection={false}
         scoreVisible
         score={30}
         maxScore={40}
+        scale={{
+          title: "IELTS",
+          complete: true,
+          total: 7,
+          totalMax: 9,
+          hasLevels: true,
+          level: "B2",
+          sections: [
+            {
+              index: 0,
+              name: "Listening",
+              method: "table",
+              min: 1,
+              max: 9,
+              step: 0.5,
+              testSectionTitle: "Listening",
+              raw: 30,
+              rawMax: 40,
+              score: 7,
+              pending: false,
+            },
+          ],
+        }}
       />,
     );
     expect(screen.queryByText("Overall Score")).toBeNull();
-    expect(screen.getByText(/The Speaking section is taken separately/i).textContent).toContain("Speaking");
+    expect(screen.getByText("Listening").textContent).toBe("Listening");
   });
 });

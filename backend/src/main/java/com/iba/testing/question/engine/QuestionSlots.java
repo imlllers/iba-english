@@ -18,6 +18,9 @@ public final class QuestionSlots {
         if (engine == Engine.INLINE) {
             return Math.max(1, ContentNodes.blankIds(question.path("promptContent")).size());
         }
+        if ("CUSTOM".equals(examType) && (engine == Engine.ERROR_HUNT || engine == Engine.JUDGEMENT || engine == Engine.MATCHING)) {
+            return 1;
+        }
         if (engine == Engine.ERROR_HUNT) {
             JsonNode errors = question.path("answerKey").path("errors");
             if (errors.isObject() && !errors.isEmpty()) {

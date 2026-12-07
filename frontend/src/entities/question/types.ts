@@ -12,7 +12,6 @@ export type QuestionType =
   | "ORDER_SENTENCES"
   | "SENTENCE_ERRORS"
   | "TEXT_ERRORS"
-  | "WORD_TRANSFORM"
   | "SHORT_WRITTEN"
   | "SPEAKING_RECORDING";
 
@@ -21,7 +20,6 @@ export type Engine =
   | "MULTI_CHOICE"
   | "JUDGEMENT"
   | "TEXT_ANSWER"
-  | "TRANSFORM"
   | "MATCHING"
   | "ORDERING"
   | "ERROR_HUNT"

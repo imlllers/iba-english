@@ -10,7 +10,6 @@ describe("mockPreviewScale", () => {
       allowBackToQuestions: true,
       allowBackToPart: true,
       allowBackToSection: false,
-      shuffleChoices: false,
       focusLossMaxWarnings: 2,
       audioAutoStart: true,
       videoAutoStart: true,

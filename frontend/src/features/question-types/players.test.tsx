@@ -101,6 +101,30 @@ describe("question players", () => {
     expect(gamma.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("CUSTOM matching shows one question number and no numbers on statements", () => {
+    const q = question("MATCHING", {
+      left: [
+        { id: "l1", text: "Section A" },
+        { id: "l2", text: "Section B" },
+      ],
+      right: [{ id: "r1", text: "Alpha heading" }],
+    });
+    renderPlayer(
+      <QuestionPlayer
+        examType="CUSTOM"
+        question={q}
+        kicker="5"
+        startNumber={5}
+        answer={{}}
+        onAnswer={() => undefined}
+      />,
+    );
+    expect(screen.getAllByText("5").length).toBeGreaterThan(0);
+    expect(screen.queryByText("6")).toBeNull();
+    expect(screen.getByText("Section A")).toBeTruthy();
+    expect(screen.getByText("Section B")).toBeTruthy();
+  });
+
   it("matching without markers flows option texts in one paragraph", () => {
     const q = question("MATCHING", {
       optionLabelStyle: "none",
@@ -130,6 +154,19 @@ describe("question players", () => {
       />,
     );
     expect(document.querySelector(".question-kicker")).toBeNull();
+  });
+
+  it("CUSTOM short written stacks prompt above the answer field", () => {
+    const { container } = renderPlayer(
+      <QuestionPlayer
+        examType="CUSTOM"
+        question={question("SHORT_WRITTEN")}
+        kicker="1"
+        answer={{}}
+        onAnswer={() => undefined}
+      />,
+    );
+    expect(container.querySelector("[data-written-split]")).toBeNull();
   });
 
   it("TOEFL short written stacks prompt above the answer field", () => {

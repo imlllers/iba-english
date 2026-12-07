@@ -92,18 +92,19 @@ export function isOfficialExamType(examType: ExamDisplayType | null | undefined)
 }
 
 export function resultDisplayEnabled(examType?: ExamDisplayType | null): boolean {
-  return RESULT_DISPLAY_ENABLED || isOfficialExamType(examType);
+  const type = examType ?? "CUSTOM";
+  return RESULT_DISPLAY_ENABLED || isOfficialExamType(type) || type === "CUSTOM";
 }
 
 export function resultReviewEnabled(examType?: ExamDisplayType | null): boolean {
   return RESULT_REVIEW_ENABLED || isOfficialExamType(examType);
 }
 
-export function errorExplanationsEnabled(_examType?: ExamDisplayType | null): boolean {
-  return ERROR_EXPLANATIONS_ENABLED;
+export function errorExplanationsEnabled(examType?: ExamDisplayType | null): boolean {
+  return ERROR_EXPLANATIONS_ENABLED || (examType ?? "CUSTOM") === "CUSTOM";
 }
 
-export const DISABLED_EXAM_TYPES: ReadonlySet<ExamDisplayType> = new Set<ExamDisplayType>();
+export const DISABLED_EXAM_TYPES: ReadonlySet<ExamDisplayType> = new Set<ExamDisplayType>(["CUSTOM"]);
 export const isExamTypeDisabled = (type: string | null | undefined) => DISABLED_EXAM_TYPES.has(type as ExamDisplayType);
 export const DISABLED_SUFFIX = " – временно недоступен";
 
@@ -117,6 +118,13 @@ export const EXAM_TYPE_OPTIONS: { value: ExamDisplayType; label: string; disable
 ).map((option) => (isExamTypeDisabled(option.value)
   ? { ...option, label: option.label + DISABLED_SUFFIX, disabled: true }
   : option));
+
+export function defaultOneQuestionPerPage(raw: unknown, examType: ExamDisplayType): boolean {
+  if (raw !== undefined && raw !== null) {
+    return raw !== false;
+  }
+  return examType !== "CUSTOM";
+}
 
 export function normalizeExamDisplayType(raw: unknown, examPreset?: string | null): ExamDisplayType {
   if (EXAM_DISPLAY_TYPES.includes(raw as ExamDisplayType)) {
@@ -161,14 +169,13 @@ export function normalizeTestSettings(
     allowBackToQuestions: source.allowBackToQuestions !== false,
     allowBackToPart: source.allowBackToPart !== false,
     allowBackToSection: source.allowBackToSection !== false,
-    shuffleChoices: Boolean(source.shuffleChoices),
     focusLossMaxWarnings: typeof focus === "number" && focus > 0 ? focus : null,
     audioAutoStart: Boolean(source.audioAutoStart),
     videoAutoStart: normalizeVideoAutoStart(source),
     questionNumberFormat: defaultQuestionNumberFormat(source.questionNumberFormat, examType),
     questionNumberScope,
     examType,
-    oneQuestionPerPage: source.oneQuestionPerPage !== false,
+    oneQuestionPerPage: defaultOneQuestionPerPage(source.oneQuestionPerPage, examType),
     errorExplanationMode: normalizeErrorExplanationMode(source.errorExplanationMode),
     showResultToParticipant: source.showResultToParticipant !== false,
     resultDetail,

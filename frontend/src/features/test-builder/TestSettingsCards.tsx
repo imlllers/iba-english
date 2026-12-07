@@ -14,7 +14,7 @@ import type {
   TestSettings,
 } from "@/entities/test/types";
 import { GatedNumberInput, GatedSelect } from "@/shared/ui/GatedField";
-import { buildResultOptions, effectiveResultDetail } from "@/entities/test/resultDisplay";
+import { buildResultOptions } from "@/entities/test/resultDisplay";
 import { Select } from "@/shared/ui/Select";
 import { SettingsCard } from "@/shared/ui/SettingsCard";
 import { SettingsSectionTitle } from "@/shared/ui/SettingsSectionTitle";
@@ -47,7 +47,7 @@ export function TestSettingsCards({
   const displayResults = resultDisplayEnabled(settings.examType);
   const explanationsOn = errorExplanationsEnabled(settings.examType);
   const showResult = displayResults && settings.showResultToParticipant;
-  const resultDetail = effectiveResultDetail(settings.resultDetail, Boolean(settings.scoreScale));
+  const resultDetail = settings.resultDetail;
   const explanationMode = settings.errorExplanationMode ?? "off";
   const showExplanations = explanationsOn && explanationMode !== "off";
   const explanationWhen: Exclude<ErrorExplanationMode, "off"> =
@@ -60,7 +60,7 @@ export function TestSettingsCards({
           <Switch
             label="Один вопрос на странице"
             description="Если выключено, на странице показывается вся часть. У каждой части можно задать своё значение"
-            checked={settings.oneQuestionPerPage ?? true}
+            checked={settings.oneQuestionPerPage}
             onChange={(checked) => onChange({ oneQuestionPerPage: checked })}
           />
           <Switch
@@ -165,7 +165,7 @@ export function TestSettingsCards({
             label="Что отображать"
             withAsterisk
             value={resultDetail}
-            options={buildResultOptions(Boolean(settings.scoreScale))}
+            options={buildResultOptions()}
             onChange={(value) => onChange({ resultDetail: (value as ResultDetail) || "score_only" })}
           />
           <Switch

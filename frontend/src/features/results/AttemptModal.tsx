@@ -25,6 +25,10 @@ function SummaryTable({ attempt, sections, onManual, examType }: {
   examType: ExamDisplayType;
 }) {
   const scale = attempt.scaleResult;
+  const scaleSections = scale?.sections.filter(
+    (section) => !(examType === "IELTS" && section.name === "Speaking"),
+  );
+  const showScaleTotal = scale && !(examType === "IELTS" && !scale.sections.some((section) => section.name === "Speaking"));
   return (
     <Table verticalSpacing={6} highlightOnHover={false}>
       <Table.Thead>
@@ -35,8 +39,8 @@ function SummaryTable({ attempt, sections, onManual, examType }: {
         </Table.Tr>
       </Table.Thead>
       <Table.Tbody>
-        {scale
-          ? scale.sections.map((section) => (
+        {scale && scaleSections
+          ? scaleSections.map((section) => (
             <Table.Tr key={section.index}>
               <Table.Td>{section.name}</Table.Td>
               <Table.Td ta="center">{section.raw === null || !section.rawMax ? "–" : formatScore(section.raw, section.rawMax)}</Table.Td>
@@ -67,7 +71,9 @@ function SummaryTable({ attempt, sections, onManual, examType }: {
           <Table.Td ta="center" fw={700}>{formatScore(attempt.score, attempt.maxScore)}</Table.Td>
           {scale && (
             <Table.Td ta="center" fw={700}>
-              {scale.total !== null ? `${formatNumber(scale.total)}${scale.level ? ` (${scale.level})` : ""}` : "–"}
+              {showScaleTotal && scale.total !== null
+                ? `${formatNumber(scale.total)}${scale.level ? ` (${scale.level})` : ""}`
+                : "–"}
             </Table.Td>
           )}
         </Table.Tr>
@@ -107,7 +113,7 @@ function AttemptBody({ attempt, onSaved }: { attempt: AttemptDetail; onSaved: (n
   });
   let nextNumber = 1;
   const numbered: NumberedAnswer[] = attempt.answers.map((answer) => {
-    const count = answer.count ?? (answer.question ? questionSlotCount(answer.question) : 1);
+    const count = answer.count ?? (answer.question ? questionSlotCount(answer.question, examType) : 1);
     const start = answer.number ?? nextNumber;
     nextNumber = start + count;
     return { answer, start, count };

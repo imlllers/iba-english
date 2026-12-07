@@ -192,9 +192,12 @@ export function ToeflTakeShell({
                 />
               )}
               <Box
+                className="runner-toefl-card-column"
                 style={{
                   flex: demoFillCard ? "1 1 0" : "0 1 var(--runner-toefl-card-max)",
                   minWidth: 0,
+                  minHeight: 0,
+                  height: stretchPage ? "100%" : undefined,
                   width: demoFillCard ? "100%" : "min(100%, var(--runner-toefl-card-max))",
                   maxWidth: demoFillCard ? "none" : "var(--runner-toefl-card-max)",
                   display: "flex",

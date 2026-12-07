@@ -34,6 +34,6 @@ describe("equipmentCheckLayout", () => {
     expect(equipmentCheckLayout("TOEFL")).toBe("toefl");
     expect(equipmentCheckLayout("TOEIC")).toBe("toeic");
     expect(equipmentCheckLayout("IELTS")).toBe("ielts");
-    expect(equipmentCheckLayout("CUSTOM")).toBe("ielts");
+    expect(equipmentCheckLayout("CUSTOM")).toBe("custom");
   });
 });
