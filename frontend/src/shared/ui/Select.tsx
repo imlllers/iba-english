@@ -19,6 +19,7 @@ export function Select({
   size = "md",
   withinPortal = true,
   comboboxProps,
+  inputWrapperOrder,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -35,6 +36,7 @@ export function Select({
   size?: "md" | "sm";
   withinPortal?: boolean;
   comboboxProps?: SelectProps["comboboxProps"];
+  inputWrapperOrder?: SelectProps["inputWrapperOrder"];
 }) {
   const emptyLabel = options.find((option) => option.value === "")?.label;
   const selectable = options.filter((option) => option.value !== "");
@@ -47,6 +49,7 @@ export function Select({
       styles={styles}
       label={label}
       description={description}
+      inputWrapperOrder={inputWrapperOrder}
       withAsterisk={withAsterisk}
       aria-label={ariaLabel ?? label}
       data={[

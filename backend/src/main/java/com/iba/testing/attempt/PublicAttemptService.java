@@ -313,7 +313,7 @@ public class PublicAttemptService {
         boolean firstStart = !attempt.getProgress().path("questions").hasNonNull(questionKey);
         if (firstStart) {
             JsonNode section = findSectionForQuestion(attempt, question);
-            if (section != null && usesListeningClosePolicy(attempt, section)) {
+            if (section != null && usesListeningClosePolicy(attempt, section, question)) {
                 closePriorListeningQuestions(attempt, section, questionKey, question);
             }
         }
@@ -611,8 +611,10 @@ public class PublicAttemptService {
 
     private static boolean contentHasSpeakingSection(TestAttempt attempt) {
         for (JsonNode section : attempt.getTestVersion().getContentSnapshot().path("sections")) {
-            if ("SPEAKING".equals(section.path("sectionType").asText(""))) {
-                return true;
+            for (JsonNode question : section.path("questions")) {
+                if ("SPEAKING_RECORDING".equals(question.path("type").asText(""))) {
+                    return true;
+                }
             }
         }
         return false;
@@ -899,12 +901,12 @@ public class PublicAttemptService {
         return "TOEFL".equals(attempt.getTestVersion().getSettingsSnapshot().path("examType").asText(""));
     }
 
-    private boolean usesListeningClosePolicy(TestAttempt attempt, JsonNode section) {
-        if (!"LISTENING".equals(section.path("sectionType").asText(""))) {
+    private boolean usesListeningClosePolicy(TestAttempt attempt, JsonNode section, JsonNode question) {
+        String examType = attempt.getTestVersion().getSettingsSnapshot().path("examType").asText("");
+        if (!"TOEFL".equals(examType) && !"TOEIC".equals(examType)) {
             return false;
         }
-        String examType = attempt.getTestVersion().getSettingsSnapshot().path("examType").asText("");
-        return "TOEFL".equals(examType) || "TOEIC".equals(examType);
+        return ListeningTiming.questionAudioGated(section, question);
     }
 
     private OffsetDateTime syncedQuestionStart(
@@ -939,7 +941,7 @@ public class PublicAttemptService {
         }
         if ("TOEIC".equals(examType)) {
             JsonNode section = findSectionForQuestion(attempt, question);
-            return section != null && "LISTENING".equals(section.path("sectionType").asText(""));
+            return ListeningTiming.questionAudioGated(section, question);
         }
         return false;
     }
@@ -990,7 +992,7 @@ public class PublicAttemptService {
     }
 
     private void closePriorListeningQuestions(TestAttempt attempt, JsonNode section, String activeQuestionId, JsonNode activeQuestion) {
-        if (!"LISTENING".equals(section.path("sectionType").asText(""))) {
+        if (!ListeningTiming.questionAudioGated(section, activeQuestion)) {
             return;
         }
         String activeBlock = activeQuestion.path("materialBlockId").asText("");

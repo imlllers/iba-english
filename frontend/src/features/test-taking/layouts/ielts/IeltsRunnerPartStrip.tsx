@@ -2,7 +2,6 @@ import { Group, Text, UnstyledButton } from "@mantine/core";
 import type { AnswerData } from "@/entities/question/types";
 import type { QuestionNumberFormat } from "@/entities/test/types";
 import { isSlotAnswered, navQuestionLabel, questionSlotCount } from "@/features/question-types/numbering";
-import { navUnits } from "../../navUnits";
 import type { ToeflPage } from "../toefl/toeflPages";
 import type { RunnerPage } from "../../runnerPages";
 
@@ -27,6 +26,21 @@ function partPages(pages: RunnerPage[], partId: string): RunnerPage[] {
   });
 }
 
+function pageFullyAnswered(page: RunnerPage, answers: Record<string, AnswerData>): boolean {
+  if (!page.questions.length) {
+    return false;
+  }
+  for (const question of page.questions) {
+    const slots = questionSlotCount(question, "IELTS");
+    for (let slot = 0; slot < slots; slot += 1) {
+      if (!isSlotAnswered(question, answers[question.id], slot, "IELTS")) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 export function IeltsRunnerPartStrip({
   partTitle,
   partId,
@@ -39,32 +53,30 @@ export function IeltsRunnerPartStrip({
   onGoToSlot,
 }: IeltsRunnerPartStripProps) {
   const scopePages = partPages(pages, partId);
-  const chips: { slot: number; page: RunnerPage; answered: boolean; focused: boolean; allowed: boolean }[] = [];
+  const chips: {
+    key: string;
+    label: string;
+    range: boolean;
+    answered: boolean;
+    focused: boolean;
+    allowed: boolean;
+    start: number;
+  }[] = [];
 
   for (const page of scopePages) {
     const pageIndex = pages.indexOf(page);
     const allowed = canGoTo(pageIndex);
-    for (const unit of navUnits(page, answers, "IELTS")) {
-      for (let slot = unit.start; slot <= unit.end; slot += 1) {
-        let answered = false;
-        let cursor = page.start;
-        for (const question of page.questions) {
-          const count = questionSlotCount(question, "IELTS");
-          if (slot >= cursor && slot < cursor + count) {
-            answered = isSlotAnswered(question, answers[question.id], slot - cursor);
-            break;
-          }
-          cursor += count;
-        }
-        chips.push({
-          slot,
-          page,
-          answered,
-          focused: page.key === current.key && focusSlot === slot,
-          allowed,
-        });
-      }
-    }
+    const focused = page.key === current.key
+      && (focusSlot === null || (focusSlot >= page.start && focusSlot <= page.end));
+    chips.push({
+      key: page.key,
+      label: navQuestionLabel(page.start, page.count, numberFormat),
+      range: page.count > 1,
+      answered: pageFullyAnswered(page, answers),
+      focused,
+      allowed,
+      start: page.start,
+    });
   }
 
   if (!chips.length) {
@@ -96,39 +108,37 @@ export function IeltsRunnerPartStrip({
         className="runner-ielts-part-strip-chips"
         style={{ minWidth: 0, overflow: "auto hidden", flex: "1 1 auto" }}
       >
-        {chips.map((chip) => {
-          const label = navQuestionLabel(chip.slot, 1, numberFormat);
-          return (
-            <UnstyledButton
-              key={`${chip.page.key}-${chip.slot}`}
-              type="button"
-              aria-current={chip.focused ? "step" : undefined}
-              aria-disabled={!chip.allowed}
-              disabled={!chip.allowed}
-              aria-label={`Question ${label}${chip.answered ? ", answered" : ""}`}
-              className={[
-                "runner-ielts-footer-slot",
-                chip.answered ? "runner-ielts-footer-slot--answered" : "",
-                chip.focused ? "runner-ielts-footer-slot--focused" : "",
-              ].filter(Boolean).join(" ")}
-              style={{ outline: "none", boxShadow: "none" }}
-              onClick={() => onGoToSlot(chip.slot, scopePages)}
+        {chips.map((chip) => (
+          <UnstyledButton
+            key={chip.key}
+            type="button"
+            aria-current={chip.focused ? "step" : undefined}
+            aria-disabled={!chip.allowed}
+            disabled={!chip.allowed}
+            aria-label={`Question ${chip.label}${chip.answered ? ", answered" : ""}`}
+            className={[
+              "runner-ielts-footer-slot",
+              chip.range ? "runner-ielts-footer-slot--range" : "",
+              chip.answered ? "runner-ielts-footer-slot--answered" : "",
+              chip.focused ? "runner-ielts-footer-slot--focused" : "",
+            ].filter(Boolean).join(" ")}
+            style={{ outline: "none", boxShadow: "none" }}
+            onClick={() => onGoToSlot(chip.start, scopePages)}
+          >
+            <Text
+              span
+              size="sm"
+              fw={600}
+              style={{
+                fontVariantNumeric: "tabular-nums",
+                lineHeight: 1,
+                whiteSpace: "nowrap",
+              }}
             >
-              <Text
-                span
-                size="sm"
-                fw={600}
-                style={{
-                  fontVariantNumeric: "tabular-nums",
-                  lineHeight: 1,
-                  transform: label.length > 1 ? "scale(0.92)" : undefined,
-                }}
-              >
-                {label}
-              </Text>
-            </UnstyledButton>
-          );
-        })}
+              {chip.label}
+            </Text>
+          </UnstyledButton>
+        ))}
       </Group>
     </Group>
   );

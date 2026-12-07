@@ -70,6 +70,12 @@ describe("willBlockReturn", () => {
     expect(willBlockReturn(next, prev, settings({ allowBackToPart: false }))).toBe(true);
   });
 
+  it("section shell to first part – not a part leave", () => {
+    const prev = page("s1", null, "sec-intro");
+    const next = page("s1", "p1", "p1-q");
+    expect(willBlockReturn(next, prev, settings({ allowBackToPart: false }))).toBe(false);
+  });
+
   it("another section – allowBackToSection", () => {
     const prev = page("s1", "p1", "a");
     const next = page("s2", "p1", "b");
@@ -92,5 +98,16 @@ describe("needsForwardConfirm", () => {
 
   it("cross section when return blocked", () => {
     expect(needsForwardConfirm(1, 2, pages, settings({ allowBackToSection: false }), false)).toBe(true);
+  });
+
+  it("cross part when return to parts is blocked", () => {
+    const partPages = [page("s1", "p1", "a"), page("s1", "p2", "b")];
+    expect(needsForwardConfirm(0, 1, partPages, settings({ allowBackToPart: false }), false)).toBe(true);
+    expect(needsForwardConfirm(0, 1, partPages, settings({ allowBackToPart: true }), false)).toBe(false);
+  });
+
+  it("no confirm from section intro into first part", () => {
+    const pages = [page("s1", null, "sec-intro"), page("s1", "p1", "p1-q")];
+    expect(needsForwardConfirm(0, 1, pages, settings({ allowBackToPart: false }), false)).toBe(false);
   });
 });

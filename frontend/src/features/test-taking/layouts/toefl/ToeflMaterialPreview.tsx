@@ -119,6 +119,7 @@ export function ToeflMaterialPreview({
   const speakingAuto = isSpeakingAutoFlow(
     "TOEFL",
     sectionType ? { sectionType, speakingAutoFlow } : undefined,
+    questions.map((item) => item.question),
   );
   const speakingPreviewStatic = speakingAuto;
 

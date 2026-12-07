@@ -225,13 +225,25 @@ export function MicrophoneCheck({ onReadyChange }: MicrophoneCheckProps) {
     stopMeter();
   }, []);
 
+  const timedOut = phase === "live" && !ready && readLeft <= 0;
+
+  const retry = () => {
+    stopMeter();
+    phaseRef.current = "idle";
+    setPhase("idle");
+    setReadLeft(READ_SECONDS);
+    void startListening();
+  };
+
   const hint = phase === "idle"
     ? "Allow microphone access, then read the paragraph aloud at a normal volume"
     : phase === "countdown"
       ? "Recording starts after the countdown. Read the paragraph aloud"
       : ready
         ? "Your microphone is ready"
-        : "Read the paragraph aloud at a normal volume. A whisper is not enough";
+        : timedOut
+          ? "We could not hear you. Move closer to the microphone, check that it is not muted and try again"
+          : "Read the paragraph aloud at a normal volume. A whisper is not enough";
 
   return (
     <Stack gap="sm">
@@ -283,6 +295,11 @@ export function MicrophoneCheck({ onReadyChange }: MicrophoneCheckProps) {
       ) : null}
       {error ? (
         <Button variant="default" fullWidth onClick={() => void startListening()}>
+          Try again
+        </Button>
+      ) : null}
+      {timedOut && !error ? (
+        <Button variant="default" fullWidth leftSection={<Icon name="mic" />} onClick={retry}>
           Try again
         </Button>
       ) : null}

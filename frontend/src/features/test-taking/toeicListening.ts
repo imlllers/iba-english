@@ -1,5 +1,6 @@
 import type { ContentItem } from "@/entities/question/types";
-import type { PartExample, PublicSection, SectionPart } from "@/entities/test/types";
+import type { ExamDisplayType, PartExample, PublicSection, SectionPart } from "@/entities/test/types";
+import { instructionHasContent, toInstructionDoc } from "@/features/question-types/content/instructionDoc";
 import { scopeHasInstructionAudio } from "@/features/question-types/content/scopeContentAudio";
 import type { RunnerPage } from "./runnerPages";
 
@@ -9,32 +10,44 @@ export function isToeicListening(examType: string | null | undefined, sectionTyp
   return examType === "TOEIC" && sectionType === "LISTENING";
 }
 
+export function sectionIntroPageInFlow(section: PublicSection, examType: ExamDisplayType): boolean {
+  if (examType === "IELTS") {
+    return true;
+  }
+  return instructionHasContent(toInstructionDoc(section.instructions ?? "")) || scopeHasInstructionAudio(section);
+}
+
 export function pageIntroAudios(
   intro: "section" | "part",
   section: PublicSection,
   part: SectionPart | null,
+  examType: ExamDisplayType,
   options?: { includeExample?: boolean },
 ): IntroAudio[] {
   if (intro === "section") {
     return scopeIntroAudios(section, null);
   }
-  return scopeIntroAudios(section, part, options?.includeExample ? part?.example : undefined);
+  return scopeIntroAudios(section, part, {
+    includeSectionInstruction: !sectionIntroPageInFlow(section, examType),
+    example: options?.includeExample ? part?.example : undefined,
+  });
 }
 
 export function scopeIntroAudios(
   section: PublicSection,
   part: SectionPart | null,
-  example?: PartExample | null,
+  options?: { example?: PartExample | null; includeSectionInstruction?: boolean },
 ): IntroAudio[] {
   const queue: IntroAudio[] = [];
-  if (scopeHasInstructionAudio(section)) {
+  const includeSection = options?.includeSectionInstruction !== false;
+  if (includeSection && scopeHasInstructionAudio(section)) {
     queue.push({ key: `intro:section:${section.id}`, mediaId: section.instructionAudioId! });
   }
   if (part && scopeHasInstructionAudio(part)) {
     queue.push({ key: `intro:part:${part.id}`, mediaId: part.instructionAudioId! });
   }
   if (part) {
-    for (const block of example?.blocks ?? []) {
+    for (const block of options?.example?.blocks ?? []) {
       if (block.kind === "audio" && block.mediaId) {
         queue.push({ key: `intro:example:${block.id}`, mediaId: block.mediaId });
       }

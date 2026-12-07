@@ -1,10 +1,9 @@
-import { Alert, Box, Button, Card, Group, Modal, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Alert, Box, Button, Card, Group, Modal, Stack, Text } from "@mantine/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AnswerData, Doc, PublicQuestion } from "@/entities/question/types";
 import { errorExplanationsEnabled, normalizeQuestionNumberFormat } from "@/entities/test/settings";
 import {
   formatQuestionRange,
-  navQuestionLabel,
   isSlotAnswered,
   questionSlotCount,
 } from "@/features/question-types/numbering";
@@ -25,16 +24,16 @@ import { SettingsHint } from "@/shared/ui/SettingsHint";
 import { Countdown } from "../../Countdown";
 import {
   activeGateKey,
+  audioDrivenTimedPage,
   groupBlockAudioReady,
   pageGateAudios,
   questionAudioReady,
-  questionTimerReady,
   speakingPromptCanStart,
 } from "../../pageAudioGate";
 import { partLimitSeconds } from "../../partTiming";
 import { pageInteractionReady, partTimerReady } from "../../partTimerGate";
 import { pageReadingPending, questionReadingSeconds } from "../../readingPhase";
-import { isSpeakingAutoFlow } from "../../speakingAutoFlow";
+import { isSpeakingAutoFlow, speakingPageRecorded } from "../../speakingAutoFlow";
 import { buildRunnerPages, type RunnerPage } from "../../runnerPages";
 import {
   blockHasAudio,
@@ -55,12 +54,14 @@ import { publicApi } from "../../publicApi";
 import { TakeHeader } from "../../TakeHeader";
 import { useFocusLossGuard } from "../../useFocusLossGuard";
 import { usePersistentPageIndex } from "../../usePersistentPageIndex";
-import { navUnits } from "../../navUnits";
+import { RunnerDemoQuestionNav } from "../../RunnerDemoQuestionNav";
 import { withDemoPageNav } from "../../RunnerDemoChromeLayout";
 import { runnerChromeNavButtonSize, showRunnerBack, showRunnerForward } from "../../runnerChromeNav";
 import { pageIntroAudios } from "../../toeicListening";
-import { nextScopeBedTrack, resolveActiveScopeBed } from "../../scopeBedPlayer";
+import { gateKeysSharingMedia, nextScopeBedTrack, resolveActiveScopeBed } from "../../scopeBedPlayer";
 import { canGoToToeflPage, toeflAllowChromeNext } from "./toeflNavigation";
+import { needsForwardConfirm } from "../../runnerNavigation";
+import { ScopeLeaveDialog } from "../../ScopeLeaveDialog";
 import type { TestRunnerProps } from "../../runnerTypes";
 import { RunnerScrollPane } from "../../RunnerScrollPane";
 
@@ -96,6 +97,7 @@ export function ToeflRunner(props: TestRunnerProps) {
   const [index, setIndex] = usePersistentPageIndex(pages, pageStorageKey);
   const [focusSlot, setFocusSlot] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [moduleConfirmNext, setModuleConfirmNext] = useState<number | null>(null);
   const [sessionAudioDone, setSessionAudioDone] = useState(() => new Set(initialAudioDone));
   const [autoPlayBlocked, setAutoPlayBlocked] = useState(false);
   const [listenNonce, setListenNonce] = useState(0);
@@ -107,8 +109,8 @@ export function ToeflRunner(props: TestRunnerProps) {
   const [timersVisible, setTimersVisible] = useState(true);
   const [wordCountVisible, setWordCountVisible] = useState(true);
   const top = useRef<HTMLDivElement>(null);
-  const demoVisitedPages = useRef(new Set<string>());
   const groupGateBeforeClear = useRef<string | null>(null);
+  const demoVisitedPages = useRef(new Set<string>());
   const timed = Boolean(expiresAt)
     || Boolean(blockEndsAt)
     || Object.values(sectionEnds).some(Boolean)
@@ -118,6 +120,7 @@ export function ToeflRunner(props: TestRunnerProps) {
   const current = pages[Math.min(index, pages.length - 1)];
   const expired = useRef(false);
   const advanced = useRef(new Set<string>());
+  const [speakingCompleted, setSpeakingCompleted] = useState<ReadonlySet<string>>(() => new Set());
   const partAdvanced = useRef(new Set<string>());
   const blockAdvanced = useRef(false);
   const questionAdvanced = useRef(new Set<string>());
@@ -145,18 +148,45 @@ export function ToeflRunner(props: TestRunnerProps) {
     onExhausted: () => onFocusLossExhausted?.(),
   });
 
-  const listening = Boolean(current && isListening(current));
-  const speaking = Boolean(current?.section.sectionType === "SPEAKING");
-  const listeningLocked = listening && !demoMode;
+  const listeningChrome = Boolean(current && isListening(current));
+  const listeningLocked = listeningChrome && !demoMode;
+  const speakingLayout = Boolean(current?.section.sectionType === "SPEAKING");
+  const speakingAutoFlow = isSpeakingAutoFlow(examType, current?.section, current?.questions);
+  const audioDriven = Boolean(current && audioDrivenTimedPage(current));
   const readingBlocksAudio = Boolean(current && pageReadingPending(current.questions, readingDone));
   const gateQueue = useMemo(
     () => (current
-      ? pageGateAudios(current).filter((item) => !(excludeBlockAudioFromGate(current as ToeflPage) && item.scope === "block"))
+      ? pageGateAudios(current).filter((item) => !(
+        !demoMode
+        && excludeBlockAudioFromGate(current as ToeflPage)
+        && item.scope === "block"
+      ))
       : []),
-    [current],
+    [current, demoMode],
   );
   const gateActiveKey = activeGateKey(gateQueue, sessionAudioDone);
   const examAudioOn = gateQueue.length > 0;
+  const currentIntro = current?.intro;
+  const activeScopeBed = useMemo(() => {
+    if (!current) {
+      return null;
+    }
+    return resolveActiveScopeBed({
+      section: current.section,
+      part: current.part ?? null,
+      onIntroPage: Boolean(currentIntro),
+    });
+  }, [current, currentIntro]);
+  const scopeBedTrack = useMemo(
+    () => nextScopeBedTrack(activeScopeBed, sessionAudioDone),
+    [activeScopeBed, sessionAudioDone],
+  );
+  const bedPending = Boolean(scopeBedTrack);
+  const hideExamAudio = listeningChrome || speakingLayout || audioDriven || speakingAutoFlow;
+  const autoPlayExamAudio = (demoMode || audioAutoStart || audioDriven || speakingAutoFlow)
+    && !autoPlayBlocked
+    && !readingBlocksAudio
+    && !bedPending;
 
   const markAudioEnded = useCallback((key: string) => {
     if (!demoMode) {
@@ -205,7 +235,7 @@ export function ToeflRunner(props: TestRunnerProps) {
     }
     return {
       locked: true,
-      autoPlay: (audioAutoStart || listening || speaking) && !autoPlayBlocked && !readingBlocksAudio,
+      autoPlay: autoPlayExamAudio,
       completed: sessionAudioDone,
       activeKey: gateActiveKey,
       remountToken: listenNonce,
@@ -213,9 +243,9 @@ export function ToeflRunner(props: TestRunnerProps) {
       onEnded: markAudioEnded,
       onDurationKnown: () => setAudioDurationTick((value) => value + 1),
       onAutoPlayBlocked,
-      hidden: listening || speaking,
+      hidden: hideExamAudio,
     };
-  }, [examAudioOn, audioAutoStart, listening, speaking, readingBlocksAudio, autoPlayBlocked, sessionAudioDone, gateActiveKey, listenNonce, markAudioEnded, onAutoPlayBlocked]);
+  }, [examAudioOn, autoPlayExamAudio, hideExamAudio, sessionAudioDone, gateActiveKey, listenNonce, markAudioEnded, onAutoPlayBlocked]);
 
   const questionExamAudio = useCallback((questionId: string): ExamAudioBinding | undefined => {
     if (!examAudioOn) {
@@ -223,7 +253,7 @@ export function ToeflRunner(props: TestRunnerProps) {
     }
     return {
       locked: true,
-      autoPlay: (audioAutoStart || listening || speaking) && !autoPlayBlocked && !readingBlocksAudio,
+      autoPlay: autoPlayExamAudio,
       completed: sessionAudioDone,
       activeKey: gateActiveKey,
       remountToken: listenNonce,
@@ -231,9 +261,9 @@ export function ToeflRunner(props: TestRunnerProps) {
       onEnded: markAudioEnded,
       onDurationKnown: () => setAudioDurationTick((value) => value + 1),
       onAutoPlayBlocked,
-      hidden: listening || speaking,
+      hidden: hideExamAudio,
     };
-  }, [examAudioOn, audioAutoStart, listening, speaking, readingBlocksAudio, autoPlayBlocked, sessionAudioDone, gateActiveKey, listenNonce, markAudioEnded, onAutoPlayBlocked]);
+  }, [examAudioOn, autoPlayExamAudio, hideExamAudio, sessionAudioDone, gateActiveKey, listenNonce, markAudioEnded, onAutoPlayBlocked]);
 
   const sectionLeft = (id: string) => leftSeconds(sectionEnds[id], now);
   const partLeft = (id: string) => leftSeconds(partEnds[id], now);
@@ -300,10 +330,8 @@ export function ToeflRunner(props: TestRunnerProps) {
     if (!revisiting) {
       return;
     }
-    const toeflPage = current as ToeflPage;
     const fullQueue = pageGateAudios(current);
-    const pageQueue = fullQueue.filter((item) => !(excludeBlockAudioFromGate(toeflPage) && item.scope === "block"));
-    const toClear = toeflPage.groupContent ? fullQueue.map((item) => item.key) : pageQueue.map((item) => item.key);
+    const toClear = fullQueue.map((item) => item.key);
     if (toClear.length === 0) {
       return;
     }
@@ -386,22 +414,12 @@ export function ToeflRunner(props: TestRunnerProps) {
       onEnterPart?.(current.part.id);
     }
     const readyIds = current.questions
-      .filter((question) => {
-        if (!pageInteractionReady(current, gateQueue, sessionAudioDone, readingDone, question)) {
-          return false;
-        }
-        if (demoMode && listening && !current.groupContent && question.settings.timeLimitSeconds) {
-          if (current.listenedBlockMediaOnly) {
-            return true;
-          }
-        }
-        return questionTimerReady(current, gateQueue, sessionAudioDone, question);
-      })
+      .filter((question) => pageInteractionReady(current, gateQueue, sessionAudioDone, readingDone, question))
       .map((question) => question.id);
     if (readyIds.length) {
       onEnterQuestions?.(readyIds);
     }
-  }, [current?.key, gateQueue, sessionAudioDone, readingDone, readingTick, demoMode, listening, onEnterSection, onEnterPart, onEnterQuestions]);
+  }, [current?.key, gateQueue, sessionAudioDone, readingDone, readingTick, onEnterSection, onEnterPart, onEnterQuestions]);
 
   useEffect(() => {
     if (demoMode || !pausePartTimerDuringAudio || !current?.part?.id) {
@@ -410,6 +428,7 @@ export function ToeflRunner(props: TestRunnerProps) {
     const partId = current.part.id;
     const timerActive = partEnds[partId] != null;
     const holdTimer = Boolean(gateActiveKey)
+      || bedPending
       || current.questions.some(
         (question) => questionReadingSeconds(question) > 0 && !readingDone.has(question.id),
       );
@@ -436,6 +455,7 @@ export function ToeflRunner(props: TestRunnerProps) {
     current?.questions,
     demoMode,
     gateActiveKey,
+    bedPending,
     pausePartTimerDuringAudio,
     partEnds,
     readingDone,
@@ -501,13 +521,13 @@ export function ToeflRunner(props: TestRunnerProps) {
   }, [now, current?.key, current?.part?.id, autoAdvanceOnPartTimeout, demoMode, index, pages, advanceTo]);
 
   useEffect(() => {
-    if (demoMode || (!autoAdvanceOnQuestionTimeout && !listening) || !current) {
+    if (demoMode || (!autoAdvanceOnQuestionTimeout && !audioDriven) || !current) {
       return;
     }
     const expiredIds = current.questions
       .filter((question) => {
         const left = questionLeft(question.id);
-        return left !== null && left <= 0 && (listening || !questionAdvanced.current.has(question.id));
+        return left !== null && left <= 0 && (audioDriven || !questionAdvanced.current.has(question.id));
       })
       .map((question) => question.id);
     if (!expiredIds.length) {
@@ -521,10 +541,10 @@ export function ToeflRunner(props: TestRunnerProps) {
       const left = questionLeft(question.id);
       return left !== null && left <= 0;
     });
-    if (allTimedDone && index < pages.length - 1 && !current.section.speakingAutoFlow) {
+    if (allTimedDone && index < pages.length - 1 && !speakingAutoFlow) {
       advanceTo(index + 1);
     }
-  }, [now, current?.key, autoAdvanceOnQuestionTimeout, listening, demoMode, index, pages.length, advanceTo]);
+  }, [now, current?.key, autoAdvanceOnQuestionTimeout, audioDriven, speakingAutoFlow, demoMode, index, pages.length, advanceTo]);
 
   useEffect(() => {
     groupGateBeforeClear.current = null;
@@ -653,7 +673,7 @@ export function ToeflRunner(props: TestRunnerProps) {
   );
   const splitGroupListen = Boolean(current?.groupContent && current.block && blockVisualFilled);
   const useSplitLayout = splitWorkspace || splitGroupListen;
-  const stackSplitLayout = useSplitLayout && speaking;
+  const stackSplitLayout = useSplitLayout && speakingLayout;
   const pageUsesFullWidthPane = current?.questions.some(toeflFullWidthQuestionPane) ?? false;
   const centeredQuestionPane = Boolean(
     current?.block
@@ -661,7 +681,6 @@ export function ToeflRunner(props: TestRunnerProps) {
     && !blockPassageFilled
     && !pageUsesFullWidthPane,
   );
-  const speakingAutoFlow = isSpeakingAutoFlow(examType, current?.section);
   const pageInstructionDoc = useMemo((): Doc | null => {
     if (!current || current.intro || current.groupContent) {
       return null;
@@ -679,26 +698,11 @@ export function ToeflRunner(props: TestRunnerProps) {
     if (!current?.intro) {
       return [];
     }
-    return pageIntroAudios(current.intro, current.section, current.part ?? null, {
+    return pageIntroAudios(current.intro, current.section, current.part ?? null, examType, {
       includeExample: current.intro === "part",
     });
-  }, [current]);
+  }, [current, examType]);
   const introAudio = introQueue[introStep] ?? null;
-  const currentIntro = current?.intro;
-  const activeScopeBed = useMemo(() => {
-    if (!current) {
-      return null;
-    }
-    return resolveActiveScopeBed({
-      section: current.section,
-      part: current.part ?? null,
-      onIntroPage: Boolean(currentIntro),
-    });
-  }, [current, currentIntro]);
-  const scopeBedTrack = useMemo(
-    () => nextScopeBedTrack(activeScopeBed, sessionAudioDone),
-    [activeScopeBed, sessionAudioDone],
-  );
   const introAudioPending = Boolean(
     current?.intro
     && introQueue.length > 0
@@ -716,6 +720,7 @@ export function ToeflRunner(props: TestRunnerProps) {
   const demoPendingAudio = demoMode && (
     Boolean(introAudio)
     || gateQueue.some((item) => !sessionAudioDone.has(item.key))
+    || Boolean(scopeBedTrack)
   );
   const skipDemoAudio = () => {
     gateQueue.forEach((item) => {
@@ -724,6 +729,11 @@ export function ToeflRunner(props: TestRunnerProps) {
       }
     });
     introQueue.forEach((item) => {
+      if (!sessionAudioDone.has(item.key)) {
+        markAudioEnded(item.key);
+      }
+    });
+    activeScopeBed?.queue.forEach((item) => {
       if (!sessionAudioDone.has(item.key)) {
         markAudioEnded(item.key);
       }
@@ -745,7 +755,7 @@ export function ToeflRunner(props: TestRunnerProps) {
         label="Instructions"
         locked
         playEnabled
-        autoPlay={audioAutoStart && !autoPlayBlocked}
+        autoPlay={(demoMode || audioAutoStart || audioDriven || speakingAutoFlow) && !autoPlayBlocked}
         onEnded={finishIntroAudio}
         onAutoPlayBlocked={onAutoPlayBlocked}
       />
@@ -775,6 +785,29 @@ export function ToeflRunner(props: TestRunnerProps) {
     opacity: 0,
     pointerEvents: "none",
   } as const;
+  const gateActiveItem = gateQueue.find((item) => item.key === gateActiveKey) ?? null;
+  const blockGateAudioInFeed = Boolean(
+    current?.block
+    && blockHasAudio(current.block)
+    && (current.groupContent || !current.listenedBlockMediaOnly),
+  );
+  const hiddenGateAudioNode = gateActiveItem && current?.listenedBlockMediaOnly && !blockGateAudioInFeed ? (
+    <Box style={hiddenPlayerStyle}>
+      <LimitedAudio
+        key={`${current.key}-gate-${gateActiveItem.key}-${listenNonce}`}
+        src={media.asset(gateActiveItem.mediaId)}
+        limit={0}
+        label="Audio"
+        locked
+        playEnabled
+        autoPlay={autoPlayExamAudio}
+        completed={sessionAudioDone.has(gateActiveItem.key)}
+        onEnded={() => markAudioEnded(gateActiveItem.key)}
+        onAutoPlayBlocked={onAutoPlayBlocked}
+      />
+    </Box>
+  ) : null;
+  const scopeBedPlaybackAllowed = !introAudioPending;
   const scopeBedAudioNode = scopeBedTrack && activeScopeBed ? (
     <Box style={hiddenPlayerStyle}>
       <LimitedAudio
@@ -783,10 +816,13 @@ export function ToeflRunner(props: TestRunnerProps) {
         limit={0}
         label="Background"
         locked
-        playEnabled
-        autoPlay={audioAutoStart && !autoPlayBlocked}
+        playEnabled={scopeBedPlaybackAllowed}
+        autoPlay={scopeBedPlaybackAllowed && (demoMode || audioAutoStart || audioDriven || speakingAutoFlow) && !autoPlayBlocked}
         completed={sessionAudioDone.has(scopeBedTrack.key)}
-        onEnded={() => markAudioEnded(scopeBedTrack.key)}
+        onEnded={() => {
+          markAudioEnded(scopeBedTrack.key);
+          gateKeysSharingMedia(gateQueue, scopeBedTrack.mediaId).forEach(markAudioEnded);
+        }}
         onAutoPlayBlocked={onAutoPlayBlocked}
       />
     </Box>
@@ -831,7 +867,6 @@ export function ToeflRunner(props: TestRunnerProps) {
   const stepForward = (next: number) => {
     go(next);
   };
-
   const onChromeNext = async () => {
     if (checking) {
       return;
@@ -841,13 +876,15 @@ export function ToeflRunner(props: TestRunnerProps) {
       return;
     }
     if (index < pages.length - 1) {
+      if (needsForwardConfirm(index, index + 1, pages, test.settings, demoMode)) {
+        setModuleConfirmNext(index + 1);
+        return;
+      }
       stepForward(index + 1);
     } else {
       setConfirming(true);
     }
   };
-
-  const navSections = useMemo(() => buildNavSections(pages), [pages]);
 
   const goToSlot = (slot: number, within: RunnerPage[] = pages) => {
     const page = within.find((item) => item.count > 0 && slot >= item.start && slot <= item.end);
@@ -885,157 +922,18 @@ export function ToeflRunner(props: TestRunnerProps) {
   };
 
   const demoQuestionNav = demoMode ? (
-    <Box
-      component="nav"
-      aria-label="Questions"
-      className="runner-toefl-demo-nav"
-      style={{
-        width: "100%",
-        minHeight: 0,
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        overflow: "auto",
-        background: "var(--mantine-color-body)",
-        boxShadow: "var(--shadow-soft)",
-        borderRadius: "var(--mantine-radius-default)",
-        padding: "var(--block-pad-y) var(--block-pad-x)",
-      }}
-    >
-      <Stack gap="sm">
-        <SettingsHint>
-          Отображается только в демо-просмотре для перехода
-        </SettingsHint>
-        {navSections.map((section) => {
-          const sectionPages = section.parts.flatMap((group) => group.pages);
-          const sectionActive = Boolean(
-            current
-            && current.section.id === section.sectionId
-            && (current as ToeflPage).intro === "section",
-          );
-          const openSection = () => {
-            goNavPage(sectionEntryPage(sectionPages, section.sectionId));
-          };
-          return (
-            <Stack key={section.key} gap={6}>
-              <UnstyledButton
-                className="runner-toefl-demo-nav-title"
-                onClick={openSection}
-                aria-current={sectionActive ? "true" : undefined}
-              >
-                <Text
-                  size="md"
-                  fw={700}
-                  ta="left"
-                  c={sectionActive ? "iba" : undefined}
-                  style={{ lineHeight: "var(--mantine-line-height-md)" }}
-                >
-                  {section.title}
-                </Text>
-              </UnstyledButton>
-              {section.parts.map((group) => {
-                const active = Boolean(
-                  current
-                  && group.partId
-                  && current.part?.id === group.partId
-                  && (current as ToeflPage).intro === "part",
-                );
-                const showPartTitle = group.partId != null;
-                const openGroup = () => {
-                  goNavPage(partEntryPage(group));
-                };
-                return (
-                  <Stack key={group.key} gap={2} pl={showPartTitle ? "md" : 0}>
-                    {showPartTitle ? (
-                      <UnstyledButton
-                        className="runner-toefl-demo-nav-title"
-                        onClick={openGroup}
-                        aria-current={active ? "true" : undefined}
-                      >
-                        <Text
-                          size="sm"
-                          fw={active ? 700 : 600}
-                          ta="left"
-                          c={active ? "iba" : undefined}
-                          style={{ lineHeight: "var(--mantine-line-height-sm)" }}
-                        >
-                          {group.label}
-                        </Text>
-                      </UnstyledButton>
-                    ) : null}
-                    <Group
-                      gap={2}
-                      component="ol"
-                      wrap="wrap"
-                      style={{ listStyle: "none", margin: 0, padding: 0 }}
-                    >
-                      {group.pages.flatMap((page) => {
-                        const pageIndex = pages.indexOf(page);
-                        const allowed = canGoTo(pageIndex);
-                        return navUnits(page, answers, examType).map((unit) => {
-                          const answered = unit.answered === unit.total;
-                          const focused = page.key === current?.key
-                            && focusSlot !== null
-                            && focusSlot >= unit.start
-                            && focusSlot <= unit.end;
-                          const label = navQuestionLabel(unit.start, unit.total, numberFormat);
-                          return (
-                            <Box component="li" key={unit.key}>
-                              <UnstyledButton
-                                className="runner-toefl-demo-nav-unit"
-                                aria-current={focused ? "step" : undefined}
-                                aria-disabled={!allowed}
-                                disabled={!allowed}
-                                aria-label={`${label}${answered ? ", answered" : unit.answered > 0 ? `, ${unit.answered} of ${unit.total} answered` : ", not answered"}${allowed ? "" : ", unavailable"}`}
-                                onClick={() => goToSlot(unit.start, group.pages)}
-                                style={{
-                                  display: "flex",
-                                  flexDirection: "column",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  gap: 3,
-                                  minWidth: 22,
-                                  height: 32,
-                                  paddingInline: 3,
-                                  opacity: allowed ? 1 : 0.4,
-                                  cursor: allowed ? "pointer" : "not-allowed",
-                                }}
-                              >
-                                <Text
-                                  span
-                                  size="sm"
-                                  fw={focused || answered ? 700 : 500}
-                                  c={focused ? "iba" : answered ? "dark" : "dimmed"}
-                                  style={{ fontVariantNumeric: "tabular-nums", lineHeight: 1, whiteSpace: "nowrap" }}
-                                >
-                                  {label}
-                                </Text>
-                                <Box
-                                  aria-hidden
-                                  className="runner-toefl-demo-nav-unit-mark"
-                                  style={{
-                                    width: unit.total > 1 ? "100%" : 12,
-                                    height: 2,
-                                    borderRadius: 1,
-                                    background: answered || focused
-                                      ? "var(--color-primary)"
-                                      : "color-mix(in srgb, var(--color-dark) 22%, transparent)",
-                                  }}
-                                />
-                              </UnstyledButton>
-                            </Box>
-                          );
-                        });
-                      })}
-                    </Group>
-                  </Stack>
-                );
-              })}
-            </Stack>
-          );
-        })}
-      </Stack>
-    </Box>
+    <RunnerDemoQuestionNav
+      pages={pages}
+      current={current}
+      answers={answers}
+      examType={examType}
+      numberFormat={numberFormat}
+      focusSlot={focusSlot}
+      canGoTo={canGoTo}
+      onGoToPage={goNavPage}
+      onGoToSlot={goToSlot}
+      showDemoHint
+    />
   ) : null;
 
   const renderGroupInstruction = (doc: Doc, pageLead = false) => (
@@ -1079,7 +977,8 @@ export function ToeflRunner(props: TestRunnerProps) {
         && questionReadingSeconds(options.question) > 0
         && blockHasAudio(block)
         && blockHasSideText(block)
-        && !listening
+        && !listeningChrome
+        && !audioDriven
         && !current?.groupContent,
       );
       if (legacyIntegrated && current && options.question) {
@@ -1169,7 +1068,7 @@ export function ToeflRunner(props: TestRunnerProps) {
             && questionEnds[question.id] == null;
           const audioBlocksInteraction = !pageInteractionReady(current, gateQueue, sessionAudioDone, readingDone, question);
           const listeningContentGate = Boolean(
-            listening && !current.groupContent && audioBlocksInteraction,
+            (listeningChrome || audioDriven) && !current.groupContent && audioBlocksInteraction,
           );
           const speakingQuestion = engineOf(question.type) === "SPEAKING";
           const blockId = question.materialBlockId ?? null;
@@ -1220,6 +1119,7 @@ export function ToeflRunner(props: TestRunnerProps) {
                     : undefined
                 }
                 onSpeakingComplete={() => {
+                  setSpeakingCompleted((prev) => new Set(prev).add(question.id));
                   if (index < pages.length - 1) {
                     advanceTo(index + 1);
                   }
@@ -1246,13 +1146,13 @@ export function ToeflRunner(props: TestRunnerProps) {
                 && !(speakingAutoFlow && speakingQuestion) ? (
                 <Countdown label="Reading" seconds={readingLeft[question.id] ?? questionReadingSeconds(question)} />
               ) : null}
-              {audioPending && !listening ? (
+              {audioPending && !listeningChrome && !audioDriven ? (
                 <SettingsHint>The timer starts after the audio</SettingsHint>
               ) : null}
-              {qLeft !== null && qLeft > 0 && !listening ? (
+              {qLeft !== null && qLeft > 0 && !listeningChrome && !audioDriven ? (
                 <Countdown label="Question" seconds={qLeft} />
               ) : null}
-              {qLocked && !listening ? (
+              {qLocked && !listeningChrome && !audioDriven ? (
                 <Alert color="yellow" variant="light" p="xs">Time for this question is up</Alert>
               ) : null}
               {playerNode}
@@ -1304,15 +1204,16 @@ export function ToeflRunner(props: TestRunnerProps) {
     </>
   );
 
-  const listeningQuestion = listening && current?.questions[0] ? current.questions[0] : undefined;
+  const listeningChromePage = listeningChrome || audioDriven;
+  const listeningQuestion = listeningChromePage && current?.questions[0] ? current.questions[0] : undefined;
   const answerSeconds = listeningQuestion ? questionLeft(listeningQuestion.id) : null;
   const groupQuestion = current?.listenedBlock ? current.questions[0] : undefined;
   const earlyNextInGroup = Boolean(
-    listening
+    listeningChromePage
     && groupQuestion
     && isAnswered(groupQuestion, answers[groupQuestion.id]),
   );
-  const listeningPageQuestion = listening && current?.questions[0] ? current.questions[0] : undefined;
+  const listeningPageQuestion = listeningChromePage && current?.questions[0] ? current.questions[0] : undefined;
   const earlyNextListening = Boolean(
     listeningPageQuestion
     && isAnswered(listeningPageQuestion, answers[listeningPageQuestion.id]),
@@ -1331,9 +1232,16 @@ export function ToeflRunner(props: TestRunnerProps) {
   });
   const showBack = showRunnerBack(index, canGoTo);
   const onLastPage = index >= pages.length - 1;
-  const showForward = onLastPage
-    ? !demoMode
-    : showRunnerForward(index, pages.length, canGoTo, allowChromeNext, demoMode);
+  const lastPageReady = !introAudioPending
+    && gateActiveKey === null
+    && !(speakingAutoFlow && current && !speakingPageRecorded(current.questions, answers, speakingCompleted));
+  const showForward = showRunnerForward(
+    index,
+    pages.length,
+    canGoTo,
+    onLastPage ? lastPageReady : allowChromeNext,
+    demoMode,
+  );
   const earlyFinishAction = current && !demoMode && !confirming && index < pages.length - 1 && allowEarlySubmit ? (
     <Group justify="flex-end" w="100%">
       <Button
@@ -1396,6 +1304,7 @@ export function ToeflRunner(props: TestRunnerProps) {
       >
         {alerts}
         {introAudioNode}
+        {hiddenGateAudioNode}
         {scopeBedAudioNode}
         <Box
           className="runner-toefl-workspace"
@@ -1465,7 +1374,7 @@ export function ToeflRunner(props: TestRunnerProps) {
                   {partHeaderSeconds !== null && partHeaderSeconds > 0 ? (
                     <Countdown label="Part" seconds={partHeaderSeconds} digitsOnly onDark />
                   ) : null}
-                  {listening && answerSeconds !== null && answerSeconds > 0 ? (
+                  {listeningChromePage && answerSeconds !== null && answerSeconds > 0 ? (
                     <Countdown label="Answer" seconds={answerSeconds} digitsOnly calm onDark />
                   ) : null}
                   {testLeft !== null ? <Countdown label="Test" seconds={testLeft} digitsOnly onDark /> : null}
@@ -1649,6 +1558,18 @@ export function ToeflRunner(props: TestRunnerProps) {
       >
         {submitSummary}
       </ConfirmDialog>
+      <ScopeLeaveDialog
+        current={current}
+        next={moduleConfirmNext != null ? pages[moduleConfirmNext] : null}
+        open={moduleConfirmNext != null}
+        onConfirm={() => {
+          if (moduleConfirmNext != null) {
+            stepForward(moduleConfirmNext);
+          }
+          setModuleConfirmNext(null);
+        }}
+        onClose={() => setModuleConfirmNext(null)}
+      />
       <Modal
         opened={focusGuard.warningOpen}
         onClose={focusGuard.dismissWarning}
@@ -1730,76 +1651,4 @@ export function ToeflRunner(props: TestRunnerProps) {
   );
 }
 
-type NavGroup = {
-  key: string;
-  label: string;
-  sectionId: string;
-  partId: string | null;
-  pages: RunnerPage[];
-};
-
-type NavSection = {
-  key: string;
-  sectionId: string;
-  title: string;
-  parts: NavGroup[];
-};
-
-function buildNavSections(pages: RunnerPage[]): NavSection[] {
-  const groups = buildNavGroups(pages);
-  const sections: NavSection[] = [];
-  for (const group of groups) {
-    const last = sections[sections.length - 1];
-    if (last?.sectionId === group.sectionId) {
-      last.parts.push(group);
-      continue;
-    }
-    const sectionTitle = group.pages[0]?.section.title?.trim() || group.label;
-    sections.push({
-      key: `section:${group.sectionId}`,
-      sectionId: group.sectionId,
-      title: sectionTitle,
-      parts: [group],
-    });
-  }
-  return sections;
-}
-
-function sectionEntryPage(sectionPages: RunnerPage[], sectionId: string): RunnerPage | undefined {
-  const intro = sectionPages.find(
-    (page) => page.section.id === sectionId && (page as ToeflPage).intro === "section",
-  );
-  if (intro) {
-    return intro;
-  }
-  return sectionPages.find((page) => !(page as ToeflPage).intro) ?? sectionPages[0];
-}
-
-function partEntryPage(group: NavGroup): RunnerPage | undefined {
-  const intro = group.pages.find((page) => (page as ToeflPage).intro === "part");
-  if (intro) {
-    return intro;
-  }
-  return group.pages.find((page) => !(page as ToeflPage).intro) ?? group.pages[0];
-}
-
-function buildNavGroups(pages: RunnerPage[]): NavGroup[] {
-  const groups: NavGroup[] = [];
-  for (const page of pages) {
-    const key = page.part?.id ? `part:${page.part.id}` : `section:${page.section.id}`;
-    const last = groups[groups.length - 1];
-    if (last?.key === key) {
-      last.pages.push(page);
-      continue;
-    }
-    groups.push({
-      key,
-      label: page.part?.title || page.section.title,
-      sectionId: page.section.id,
-      partId: page.part?.id ?? null,
-      pages: [page],
-    });
-  }
-  return groups;
-}
 

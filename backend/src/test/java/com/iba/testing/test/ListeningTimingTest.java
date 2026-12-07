@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ListeningTimingTest {
 
@@ -47,5 +49,35 @@ class ListeningTimingTest {
         question.put("partId", "p1");
         question.putObject("settings").put("timeLimitSeconds", 12);
         assertEquals(12, ListeningTiming.questionLimit("TOEIC", section, question));
+    }
+
+    @Test
+    void questionAudioGatedFromSettingsContent() {
+        ObjectNode question = mapper.createObjectNode();
+        ObjectNode item = question.putObject("settings").putArray("content").addObject();
+        item.put("kind", "audio");
+        item.put("mediaId", "m1");
+        assertTrue(ListeningTiming.questionAudioGated(mapper.createObjectNode(), question));
+    }
+
+    @Test
+    void questionAudioGatedFromMaterialBlock() {
+        ObjectNode section = mapper.createObjectNode();
+        ObjectNode block = section.putArray("materialBlocks").addObject();
+        block.put("id", "b1");
+        ObjectNode item = block.putArray("items").addObject();
+        item.put("kind", "audio");
+        item.put("mediaId", "m1");
+        ObjectNode question = mapper.createObjectNode();
+        question.put("materialBlockId", "b1");
+        question.putObject("settings");
+        assertTrue(ListeningTiming.questionAudioGated(section, question));
+    }
+
+    @Test
+    void questionAudioGatedFalseWithoutAudio() {
+        ObjectNode question = mapper.createObjectNode();
+        question.putObject("settings").put("timeLimitSeconds", 20);
+        assertFalse(ListeningTiming.questionAudioGated(mapper.createObjectNode(), question));
     }
 }

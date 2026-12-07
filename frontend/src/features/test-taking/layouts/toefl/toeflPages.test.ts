@@ -93,6 +93,47 @@ describe("withIntroPages", () => {
     expect(gate.some((item) => item.scope === "block")).toBe(true);
   });
 
+  it("adds part intro when part has text instructions", () => {
+    const section: PublicSection = {
+      id: "s1",
+      title: "Reading",
+      instructions: "",
+      orderIndex: 0,
+      sectionType: "READING",
+      timeLimitMinutes: null,
+      parts: [
+        {
+          id: "p1",
+          title: "Module 1",
+          instructions: "",
+          orderIndex: 0,
+          oneQuestionPerPage: true,
+        },
+        {
+          id: "p2",
+          title: "Module 2",
+          instructions: JSON.stringify({
+            type: "doc",
+            content: [{ type: "paragraph", content: [{ type: "text", text: "Read the directions" }] }],
+          }),
+          orderIndex: 1,
+          oneQuestionPerPage: true,
+        },
+      ],
+      questions: [
+        { ...question("q1"), partId: "p1" },
+        { ...question("q2"), partId: "p2" },
+      ],
+    };
+    const base = buildRunnerPages([section], { oneQuestionPerPage: true, examType: "TOEFL" });
+    const pages = withIntroPages(base, "TOEFL");
+    const partTwoIntro = pages.find(
+      (page) => page.intro === "part" && page.part?.id === "p2",
+    );
+    expect(partTwoIntro).toBeDefined();
+    expect(pages.some((page) => page.intro === "part" && page.part?.id === "p1")).toBe(false);
+  });
+
   it("detects image and video in block", () => {
     expect(blockHasVisualMedia(block("b2", true, true))).toBe(true);
     expect(blockHasVisualMedia(block("b2", true, false))).toBe(false);

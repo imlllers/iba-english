@@ -85,6 +85,7 @@ export function IeltsMaterialPreview({
   const speakingAuto = isSpeakingAutoFlow(
     "IELTS",
     sectionType ? { sectionType, speakingAutoFlow } : undefined,
+    questions.map((item) => item.question),
   );
 
   const questionNodes = questions.map(({ question, startNumber }) => {

@@ -4,7 +4,14 @@ export function usePersistentPageIndex(pages: { key: string }[], storageKey?: st
   const [index, setIndex] = useState(() => {
     if (!storageKey) return 0;
     try {
-      const saved = localStorage.getItem(storageKey);
+      let saved = sessionStorage.getItem(storageKey);
+      if (!saved) {
+        const legacy = localStorage.getItem(storageKey);
+        if (legacy) {
+          localStorage.removeItem(storageKey);
+          saved = legacy;
+        }
+      }
       const found = saved ? pages.findIndex((page) => page.key === saved) : -1;
       return found >= 0 ? found : 0;
     } catch {
@@ -16,8 +23,10 @@ export function usePersistentPageIndex(pages: { key: string }[], storageKey?: st
     const key = pages[index]?.key;
     if (!storageKey || !key) return;
     try {
-      localStorage.setItem(storageKey, key);
+      sessionStorage.setItem(storageKey, key);
+      localStorage.removeItem(storageKey);
     } catch {
+      void 0;
     }
   }, [storageKey, index, pages]);
 

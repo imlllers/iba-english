@@ -118,7 +118,8 @@ export function PreviewPage() {
           resultDetail={test.settings.resultDetail}
           showResultToParticipant
           emailResultToParticipant={false}
-          hasSpeakingSection={test.sections.some((section) => section.sectionType === "SPEAKING")}
+          hasSpeakingSection={test.sections.some((section) =>
+            section.questions.some((question) => question.type === "SPEAKING_RECORDING"))}
           scoreVisible
           score={previewTotals.score}
           maxScore={previewTotals.maxScore}
